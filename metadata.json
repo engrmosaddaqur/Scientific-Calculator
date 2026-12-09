@@ -1,0 +1,6 @@
+{
+  "name": "SIFI CALCULATOR",
+  "description": "Advanced Scientific Calculator, Symbolic CAS, Equation Solver, 2D Graphing Calculator, Calculus, Matrix, Vector, Complex, Statistics, and Universal Unit Converter by Mosaddaq.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
