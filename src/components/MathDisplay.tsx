@@ -140,14 +140,14 @@ export const MathDisplay: React.FC<MathDisplayProps> = ({
       ? 'bg-[#07090D] text-slate-100 border-slate-800'
       : displaySkin === 'paper-light'
         ? 'bg-white text-slate-900 border-slate-200'
-        : 'bg-[#D6E4DC] text-[#0F172A] border-[#AEBDB4] dark:border-[#242B30]';
+        : 'bg-[#D6E4DC] dark:bg-[#0C1419] text-[#0F172A] dark:text-[#ECFDF5] border-[#AEBDB4] dark:border-[#1E313B]';
 
   const mutedTextClass =
     displaySkin === 'oled-dark'
       ? 'text-slate-400'
       : displaySkin === 'paper-light'
         ? 'text-slate-500'
-        : 'text-[#3F514A]';
+        : 'text-[#3F514A] dark:text-[#8FB9A8]';
 
   const handleCopy = async (text: string) => {
     try {
@@ -171,58 +171,62 @@ export const MathDisplay: React.FC<MathDisplayProps> = ({
   };
 
   const displayOutputText = (() => {
+    if (!expression.trim() && !submittedResult) {
+      return '';
+    }
     if (!activeResult.ok) {
       if (submittedResult || /Division by Zero|Domain Error/i.test(activeResult.error || '')) {
         return activeResult.error || 'Error';
       }
-      return '…';
+      return '';
     }
     if (showDmsMode && activeResult.dmsStr) return activeResult.dmsStr;
     if (showFractionMode && activeResult.mixedFractionStr) return activeResult.mixedFractionStr;
     if (showFractionMode && activeResult.fractionStr) return activeResult.fractionStr;
-    return activeResult.display || '0';
+    return activeResult.display || '';
   })();
 
   const isVisibleError =
     !activeResult.ok && (!!submittedResult || /Division by Zero|Domain Error/i.test(activeResult.error || ''));
 
   return (
-    <div className="flex flex-col gap-1.5">
+    <div className="flex-1 flex flex-col gap-1 min-h-0 overflow-hidden">
       {/* Calibrated Instrument Status Ribbon */}
-      <div className="flex items-center justify-between px-1.5 text-[11px] font-mono tracking-wider text-slate-500 dark:text-slate-400 select-none">
-        <div className="flex items-center gap-2.5 overflow-x-auto whitespace-nowrap">
-          <span className={shiftActive ? 'text-amber-500 dark:text-[#F4C430] font-bold' : 'opacity-25'}>SHIFT</span>
-          <span className={alphaActive ? 'text-indigo-500 dark:text-[#9E8CFC] font-bold' : 'opacity-25'}>ALPHA</span>
-          <span className={secondActive ? 'text-cyan-500 dark:text-cyan-400 font-bold' : 'opacity-25'}>2ND</span>
-          <span className={hypActive ? 'text-emerald-500 dark:text-emerald-400 font-bold' : 'opacity-25'}>HYP</span>
-          <span className={stoMode ? 'text-amber-500 font-bold' : 'opacity-25'}>STO</span>
-          <span className={rclMode ? 'text-indigo-500 font-bold' : 'opacity-25'}>RCL</span>
-          {Math.abs(memoryValue) > 1e-12 && <span className="text-sky-500 font-bold">M</span>}
+      <div className="flex items-center justify-between px-1.5 text-[10px] sm:text-[11px] font-mono tracking-wider text-slate-500 dark:text-slate-400 select-none shrink-0">
+        <div className="flex items-center gap-2 overflow-x-auto whitespace-nowrap">
+          <span className={shiftActive ? 'text-amber-600 dark:text-[#F4C430] font-bold' : 'text-slate-400 dark:text-slate-600'}>S</span>
+          <span className={alphaActive ? 'text-indigo-600 dark:text-[#A5B4FC] font-bold' : 'text-slate-400 dark:text-slate-600'}>A</span>
+          <span className={secondActive ? 'text-cyan-600 dark:text-cyan-400 font-bold' : 'text-slate-400 dark:text-slate-600'}>2ND</span>
+          <span className={hypActive ? 'text-emerald-600 dark:text-emerald-400 font-bold' : 'text-slate-400 dark:text-slate-600'}>HYP</span>
+          <span className={stoMode ? 'text-amber-600 font-bold' : 'text-slate-400 dark:text-slate-600'}>STO</span>
+          <span className={rclMode ? 'text-indigo-600 font-bold' : 'text-slate-400 dark:text-slate-600'}>RCL</span>
+          {Math.abs(memoryValue) > 1e-12 && <span className="text-sky-600 dark:text-sky-400 font-bold">M</span>}
         </div>
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="flex items-center gap-2 shrink-0 text-slate-600 dark:text-slate-300">
           <span>
             {numberFormat}-{precision}
           </span>
-          <span>·</span>
+          <span>MATH</span>
           <span>{showFractionMode ? 'FRAC' : 'DECI'}</span>
-          <span>·</span>
-          <span className="font-bold text-slate-800 dark:text-slate-200">{angleMode}</span>
+          <span className="font-bold text-slate-900 dark:text-white">{angleMode}</span>
         </div>
       </div>
 
-      {/* Outer Bezel + Recessed LCD Glass */}
-      <div className="rounded-2xl p-1 bg-slate-200/80 dark:bg-[#0B0D12] border border-slate-300 dark:border-slate-800">
-        <div className={`relative rounded-xl border p-3.5 lcd-bezel transition-colors ${skinClasses}`}>
+      {/* Outer Bezel + Recessed LCD Glass (strict min-h-0 & overflow-hidden so inner LCD never spills outside bezel) */}
+      <div className="flex-1 min-h-[76px] min-w-0 flex flex-col overflow-hidden rounded-2xl p-1 bg-[#0B0D12] dark:bg-[#232A38] border border-[#1E2430] dark:border-[#394256] shadow-md">
+        <div className={`relative flex-1 min-h-0 overflow-hidden flex flex-col justify-between rounded-xl border p-2.5 sm:p-3 lcd-bezel transition-colors ${skinClasses}`}>
           {/* 3-dot quick actions */}
-          <div className="absolute top-2 right-2 z-10">
+          <div className="absolute top-1.5 right-1.5 z-10">
             <button
               type="button"
               onClick={() => setMenuOpen((v) => !v)}
               aria-label="Display options"
-              className={`min-h-[34px] min-w-[34px] flex items-center justify-center rounded-lg transition-colors cursor-pointer ${
+              className={`min-h-[32px] min-w-[32px] flex items-center justify-center rounded-lg transition-colors cursor-pointer ${
                 displaySkin === 'oled-dark'
                   ? 'hover:bg-white/10 text-slate-300'
-                  : 'hover:bg-black/10 text-slate-700'
+                  : displaySkin === 'paper-light'
+                    ? 'hover:bg-black/10 text-slate-700'
+                    : 'hover:bg-black/10 dark:hover:bg-white/10 text-slate-700 dark:text-emerald-100'
               }`}
             >
               <MoreVertical className="w-4 h-4" />
@@ -232,7 +236,7 @@ export const MathDisplay: React.FC<MathDisplayProps> = ({
               <div className="absolute right-0 mt-1 w-44 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-xl py-1 text-xs text-slate-700 dark:text-slate-200 z-30">
                 <button
                   type="button"
-                  onClick={() => handleCopy(displayOutputText)}
+                  onClick={() => handleCopy(displayOutputText || '0')}
                   className="w-full px-3 py-2 flex items-center gap-2 hover:bg-slate-100 dark:hover:bg-slate-800 text-left cursor-pointer"
                 >
                   {copiedFlag ? <Check className="w-3.5 h-3.5 text-emerald-500" /> : <Copy className="w-3.5 h-3.5" />}
@@ -269,105 +273,92 @@ export const MathDisplay: React.FC<MathDisplayProps> = ({
             )}
           </div>
 
-          {/* Scrollable previous calculations inside LCD */}
-          {recentHistory.length > 0 && (
-            <div className="max-h-16 overflow-y-auto sifi-scroll pr-7 space-y-0.5 mb-2">
-              {recentHistory.slice(0, 3).map((item) => (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => onReuseExpression(item.expression)}
-                  className={`w-full flex items-center justify-between gap-2 text-[11px] font-mono text-left opacity-70 hover:opacity-100 transition-opacity cursor-pointer ${mutedTextClass}`}
-                >
-                  <span className="truncate">{formatMathPretty(item.expression)}</span>
-                  <span className="shrink-0 font-semibold">= {item.result}</span>
-                </button>
-              ))}
+          {/* Scrollable Active Expression Zone (clear cursor-only when empty) */}
+          <div className="flex-1 min-h-0 overflow-y-auto sifi-scroll pr-7 flex flex-col justify-start">
+            <NaturalMathPreview expr={expression} />
+
+            <div
+              onClick={(e) => {
+                if (e.target === e.currentTarget) setCursorPos(expression.length);
+              }}
+              className="min-h-[30px] font-mono text-lg sm:text-[21px] font-semibold tracking-tight break-all cursor-text flex items-center flex-wrap"
+            >
+              {expression.length === 0 ? (
+                <span className="inline-block w-[2px] h-6 bg-indigo-600 dark:bg-indigo-400 cursor-blink" />
+              ) : (
+                <span className="inline-flex items-center flex-wrap">
+                  {Array.from(expression).map((ch, idx) => (
+                    <React.Fragment key={idx}>
+                      {cursorPos === idx && (
+                        <span className="inline-block w-[2px] h-5 bg-indigo-600 dark:bg-indigo-400 cursor-blink align-middle mx-[0.5px]" />
+                      )}
+                      <span
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setCursorPos(idx + 1);
+                        }}
+                        className="hover:bg-indigo-500/15 rounded-[2px]"
+                      >
+                        {ch === '*' ? '×' : ch === '/' ? '÷' : ch}
+                      </span>
+                    </React.Fragment>
+                  ))}
+                  {cursorPos >= expression.length && (
+                    <span className="inline-block w-[2px] h-5 bg-indigo-600 dark:bg-indigo-400 cursor-blink align-middle ml-[1px]" />
+                  )}
+                </span>
+              )}
+            </div>
+          </div>
+
+          {/* Result Output Row (empty & clean when display has no value) */}
+          {(displayOutputText !== '' || (activeResult.ok && (activeResult.fractionStr || activeResult.dmsStr))) && (
+            <div className="shrink-0 mt-1.5 pt-1.5 border-t border-black/10 dark:border-white/10 flex items-end justify-between gap-3">
+              <div className="flex items-center gap-1.5 shrink-0">
+                {activeResult.ok && activeResult.fractionStr && expression.trim() !== '' && (
+                  <button
+                    type="button"
+                    onClick={onToggleFraction}
+                    className={`text-[11px] font-mono px-2 py-0.5 rounded border transition-colors cursor-pointer ${
+                      showFractionMode
+                        ? 'bg-indigo-600 text-white border-indigo-600'
+                        : displaySkin === 'oled-dark'
+                          ? 'border-slate-700 text-slate-300 hover:bg-slate-800'
+                          : displaySkin === 'paper-light'
+                            ? 'border-black/15 text-slate-700 hover:bg-black/5'
+                            : 'border-black/15 dark:border-emerald-700/60 text-slate-700 dark:text-emerald-200 hover:bg-black/5 dark:hover:bg-white/10'
+                    }`}
+                  >
+                    {showFractionMode ? `DECI ${activeResult.display}` : `S⇄D ${activeResult.fractionStr}`}
+                  </button>
+                )}
+                {activeResult.ok && activeResult.dmsStr && typeof activeResult.rawNumber === 'number' && expression.trim() !== '' && (
+                  <button
+                    type="button"
+                    onClick={onToggleDms}
+                    className={`text-[11px] font-mono px-2 py-0.5 rounded border transition-colors cursor-pointer ${
+                      showDmsMode
+                        ? 'bg-indigo-600 text-white border-indigo-600'
+                        : displaySkin === 'oled-dark'
+                          ? 'border-slate-700 text-slate-300 hover:bg-slate-800'
+                          : displaySkin === 'paper-light'
+                            ? 'border-black/15 text-slate-700 hover:bg-black/5'
+                            : 'border-black/15 dark:border-emerald-700/60 text-slate-700 dark:text-emerald-200 hover:bg-black/5 dark:hover:bg-white/10'
+                    }`}
+                  >
+                    ° ′ ″
+                  </button>
+                )}
+              </div>
+              <div
+                className={`font-mono text-2xl sm:text-[30px] leading-tight font-bold text-right truncate max-w-full ${
+                  isVisibleError ? 'text-rose-600 dark:text-rose-400 text-base sm:text-lg font-semibold' : ''
+                }`}
+              >
+                {displayOutputText}
+              </div>
             </div>
           )}
-
-          {/* Natural Textbook Math Preview */}
-          <NaturalMathPreview expr={expression} />
-
-          {/* Active Clickable Expression Line with Editable Cursor */}
-          <div
-            onClick={(e) => {
-              if (e.target === e.currentTarget) setCursorPos(expression.length);
-            }}
-            className="min-h-[42px] font-mono text-lg sm:text-[21px] font-semibold tracking-tight break-all pr-7 cursor-text flex items-center flex-wrap"
-          >
-            {expression.length === 0 ? (
-              <span className="inline-flex items-center">
-                <span className="w-[2px] h-6 bg-indigo-600 dark:bg-indigo-400 cursor-blink mr-1.5" />
-                <span className={`text-sm font-normal ${mutedTextClass}`}>Enter expression…</span>
-              </span>
-            ) : (
-              <span className="inline-flex items-center flex-wrap">
-                {Array.from(expression).map((ch, idx) => (
-                  <React.Fragment key={idx}>
-                    {cursorPos === idx && (
-                      <span className="inline-block w-[2px] h-5 bg-indigo-600 dark:bg-indigo-400 cursor-blink align-middle mx-[0.5px]" />
-                    )}
-                    <span
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        setCursorPos(idx + 1);
-                      }}
-                      className="hover:bg-indigo-500/15 rounded-[2px]"
-                    >
-                      {ch === '*' ? '×' : ch === '/' ? '÷' : ch}
-                    </span>
-                  </React.Fragment>
-                ))}
-                {cursorPos >= expression.length && (
-                  <span className="inline-block w-[2px] h-5 bg-indigo-600 dark:bg-indigo-400 cursor-blink align-middle ml-[1px]" />
-                )}
-              </span>
-            )}
-          </div>
-
-          {/* Result Output Row */}
-          <div className="mt-2.5 pt-2 border-t border-black/10 dark:border-white/10 flex items-end justify-between gap-3">
-            <div className="flex items-center gap-1.5 shrink-0">
-              {activeResult.ok && activeResult.fractionStr && (
-                <button
-                  type="button"
-                  onClick={onToggleFraction}
-                  className={`text-[11px] font-mono px-2 py-0.5 rounded border transition-colors cursor-pointer ${
-                    showFractionMode
-                      ? 'bg-indigo-600 text-white border-indigo-600'
-                      : displaySkin === 'oled-dark'
-                        ? 'border-slate-700 text-slate-300 hover:bg-slate-800'
-                        : 'border-black/15 text-slate-700 hover:bg-black/5'
-                  }`}
-                >
-                  {showFractionMode ? `DECI ${activeResult.display}` : `S⇄D ${activeResult.fractionStr}`}
-                </button>
-              )}
-              {activeResult.ok && activeResult.dmsStr && typeof activeResult.rawNumber === 'number' && (
-                <button
-                  type="button"
-                  onClick={onToggleDms}
-                  className={`text-[11px] font-mono px-2 py-0.5 rounded border transition-colors cursor-pointer ${
-                    showDmsMode
-                      ? 'bg-indigo-600 text-white border-indigo-600'
-                      : displaySkin === 'oled-dark'
-                        ? 'border-slate-700 text-slate-300 hover:bg-slate-800'
-                        : 'border-black/15 text-slate-700 hover:bg-black/5'
-                  }`}
-                >
-                  ° ′ ″
-                </button>
-              )}
-            </div>
-            <div
-              className={`font-mono text-2xl sm:text-[32px] leading-tight font-bold text-right truncate max-w-full ${
-                isVisibleError ? 'text-rose-600 dark:text-rose-400 text-base sm:text-lg font-semibold' : ''
-              }`}
-            >
-              {displayOutputText}
-            </div>
-          </div>
         </div>
       </div>
     </div>

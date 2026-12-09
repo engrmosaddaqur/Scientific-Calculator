@@ -197,8 +197,15 @@ export function preprocessExpression(raw: string): string {
     .replace(/×/g, '*')
     .replace(/÷/g, '/')
     .replace(/−/g, '-')
+    .replace(/•/g, '*')
     .replace(/π/g, 'pi')
     .replace(/∞/g, 'Infinity')
+    .replace(/≠/g, '!=')
+    .replace(/≤/g, '<=')
+    .replace(/≥/g, '>=')
+    .replace(/¬/g, 'not ')
+    .replace(/\bTrue\b/g, 'true')
+    .replace(/\bFalse\b/g, 'false')
     .replace(/³√\(/g, 'cbrt(')
     .replace(/³√([0-9a-zA-Z.]+)/g, 'cbrt($1)')
     .replace(/√\(/g, 'sqrt(')
@@ -384,6 +391,76 @@ export function buildScope(
       if (e - s > 50000) throw new Error('Range Error: Max 50,000 terms');
       for (let k = s; k <= e; k++) acc += fn(k);
       return acc;
+    },
+    round: Math.round,
+    sign: Math.sign,
+    gamma: (x: number) => math.gamma(x),
+    erf: (x: number) => math.erf(x),
+    rank: (m: unknown) => {
+      const arr = math.isMatrix(m) ? (m as math.Matrix).toArray() : m;
+      if (!Array.isArray(arr) || !Array.isArray(arr[0])) throw new Error('Expected 2D matrix');
+      const mat = (arr as number[][]).map((r) => r.map(Number));
+      let r = 0;
+      const rows = mat.length;
+      const cols = mat[0].length;
+      let lead = 0;
+      for (let row = 0; row < rows && lead < cols; row++) {
+        let i = row;
+        while (Math.abs(mat[i][lead]) < 1e-11) {
+          i++;
+          if (i === rows) {
+            i = row;
+            lead++;
+            if (lead === cols) return r;
+          }
+        }
+        [mat[i], mat[row]] = [mat[row], mat[i]];
+        const div = mat[row][lead];
+        if (Math.abs(div) > 1e-11) {
+          r++;
+          for (let j = 0; j < cols; j++) mat[row][j] /= div;
+        }
+        for (let k = 0; k < rows; k++) {
+          if (k !== row && Math.abs(mat[k][lead]) > 1e-11) {
+            const f = mat[k][lead];
+            for (let j = 0; j < cols; j++) mat[k][j] -= f * mat[row][j];
+          }
+        }
+        lead++;
+      }
+      return r;
+    },
+    rref: (m: unknown) => {
+      const arr = math.isMatrix(m) ? (m as math.Matrix).toArray() : m;
+      if (!Array.isArray(arr) || !Array.isArray(arr[0])) throw new Error('Expected 2D matrix');
+      const mat = (arr as number[][]).map((r) => r.map(Number));
+      const rows = mat.length;
+      const cols = mat[0].length;
+      let lead = 0;
+      for (let row = 0; row < rows && lead < cols; row++) {
+        let i = row;
+        while (Math.abs(mat[i][lead]) < 1e-11) {
+          i++;
+          if (i === rows) {
+            i = row;
+            lead++;
+            if (lead === cols) return mat;
+          }
+        }
+        [mat[i], mat[row]] = [mat[row], mat[i]];
+        const div = mat[row][lead];
+        if (Math.abs(div) > 1e-11) {
+          for (let j = 0; j < cols; j++) mat[row][j] /= div;
+        }
+        for (let k = 0; k < rows; k++) {
+          if (k !== row && Math.abs(mat[k][lead]) > 1e-11) {
+            const f = mat[k][lead];
+            for (let j = 0; j < cols; j++) mat[k][j] -= f * mat[row][j];
+          }
+        }
+        lead++;
+      }
+      return mat;
     },
   };
 
@@ -630,6 +707,11 @@ export function evaluateExpression(
 
     if (typeof result === 'boolean') {
       return { ok: true, display: result ? 'True' : 'False' };
+    }
+
+    if (math.isMatrix(result) || Array.isArray(result)) {
+      const arr = math.isMatrix(result) ? (result as math.Matrix).toArray() : result;
+      return { ok: true, display: JSON.stringify(arr) };
     }
 
     return { ok: true, display: String(result) };
