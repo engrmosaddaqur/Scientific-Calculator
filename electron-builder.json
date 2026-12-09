@@ -2,6 +2,7 @@
   "appId": "com.mosaddaq.sificalculator",
   "productName": "SIFI CALCULATOR",
   "copyright": "Copyright © 2026 Mosaddaq",
+  "electronVersion": "33.2.1",
   "directories": {
     "output": "release-win"
   },
@@ -11,10 +12,14 @@
     "package.json"
   ],
   "extraMetadata": {
-    "main": "electron/main.cjs",
-    "version": "1.0.0"
+    "name": "sifi-calculator",
+    "version": "1.0.0",
+    "description": "SIFI CALCULATOR - Scientific, CAS, Graphing & Unit Converter",
+    "author": "Mosaddaq",
+    "main": "electron/main.cjs"
   },
   "win": {
+    "signAndEditExecutable": false,
     "target": [
       {
         "target": "nsis",

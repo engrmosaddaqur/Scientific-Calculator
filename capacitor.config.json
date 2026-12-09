@@ -2,7 +2,6 @@
   "appId": "com.mosaddaq.sificalculator",
   "appName": "SIFI CALCULATOR",
   "webDir": "dist",
-  "bundledWebRuntime": false,
   "android": {
     "allowMixedContent": false
   }
