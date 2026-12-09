@@ -542,9 +542,9 @@ export const AboutModule: React.FC<{ language: LanguageCode }> = ({ language }) 
   const t = TRANSLATIONS[language];
   const [repoUrl, setRepoUrl] = useState<string>(() => {
     try {
-      return localStorage.getItem('sifi_github_repo_v1') || 'https://github.com/mosaddaq/sifi-calculator';
+      return localStorage.getItem('sifi_github_repo_v1') || 'https://github.com/engrmosaddaqur/Scientific-Calculator';
     } catch {
-      return 'https://github.com/mosaddaq/sifi-calculator';
+      return 'https://github.com/engrmosaddaqur/Scientific-Calculator';
     }
   });
 
