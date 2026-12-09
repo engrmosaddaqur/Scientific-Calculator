@@ -9,6 +9,7 @@ import {
   Calculator,
   Compass,
   Cpu,
+  Download,
   FunctionSquare,
   Grid,
   History as HistoryIcon,
@@ -609,6 +610,21 @@ export default function App() {
             })}
           </div>
         ))}
+
+        {/* Direct Download APK & Windows EXE shortcut */}
+        <button
+          type="button"
+          onClick={() => {
+            setActiveModule('about');
+            setDrawerOpen(false);
+          }}
+          className="w-full px-3 py-2.5 rounded-xl bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/30 text-emerald-700 dark:text-emerald-300 flex items-center gap-2.5 text-xs font-semibold cursor-pointer transition-colors"
+        >
+          <Download className="w-4 h-4 shrink-0" />
+          <span className="truncate">
+            {settings.language === 'bn' ? 'APK ও Windows EXE ডাউনলোড' : 'Download APK & Windows EXE'}
+          </span>
+        </button>
       </div>
 
       <div className="px-3.5 py-2.5 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between text-[11px] text-slate-500">

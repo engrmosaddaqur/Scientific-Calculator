@@ -1,0 +1,38 @@
+{
+  "appId": "com.mosaddaq.sificalculator",
+  "productName": "SIFI CALCULATOR",
+  "copyright": "Copyright © 2026 Mosaddaq",
+  "directories": {
+    "output": "release-win"
+  },
+  "files": [
+    "dist/**/*",
+    "electron/main.cjs",
+    "package.json"
+  ],
+  "extraMetadata": {
+    "main": "electron/main.cjs",
+    "version": "1.0.0"
+  },
+  "win": {
+    "target": [
+      {
+        "target": "nsis",
+        "arch": ["x64"]
+      },
+      {
+        "target": "portable",
+        "arch": ["x64"]
+      }
+    ]
+  },
+  "nsis": {
+    "oneClick": false,
+    "allowToChangeInstallationDirectory": true,
+    "artifactName": "SIFI-CALCULATOR-Setup-win-x64.exe",
+    "shortcutName": "SIFI CALCULATOR"
+  },
+  "portable": {
+    "artifactName": "SIFI-CALCULATOR-Portable-win-x64.exe"
+  }
+}
