@@ -548,7 +548,7 @@ export const AboutModule: React.FC<{ language: LanguageCode }> = ({ language }) 
           src="./favicon.png"
           alt="S-Calculator Icon"
           referrerPolicy="no-referrer"
-          className="w-20 h-20 rounded-2xl shrink-0 shadow-lg object-cover"
+          className="w-20 h-20 shrink-0 object-contain drop-shadow-lg"
         />
 
         <div className="space-y-1">

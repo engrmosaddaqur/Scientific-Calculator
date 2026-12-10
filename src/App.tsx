@@ -457,7 +457,7 @@ export default function App() {
               src="./favicon.png"
               alt="S-Calculator"
               referrerPolicy="no-referrer"
-              className="w-7 h-7 rounded-lg shrink-0 object-cover shadow-xs"
+              className="w-8 h-8 shrink-0 object-contain drop-shadow-xs"
             />
             <span className="font-bold text-sm tracking-tight">{t.appName}</span>
           </div>
