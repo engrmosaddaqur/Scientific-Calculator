@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Check, Copy, Download, ExternalLink, Monitor, Pin, Plus, Search, Smartphone, Trash2 } from 'lucide-react';
+import { Check, Copy, Pin, Plus, Search, Trash2 } from 'lucide-react';
 import { MATH_CONSTANTS } from '../engine/constantsData';
 import {
   AngleMode,
@@ -540,25 +540,6 @@ export const SettingsModule: React.FC<{
 
 export const AboutModule: React.FC<{ language: LanguageCode }> = ({ language }) => {
   const t = TRANSLATIONS[language];
-  const [repoUrl, setRepoUrl] = useState<string>(() => {
-    try {
-      return localStorage.getItem('sifi_github_repo_v1') || 'https://github.com/engrmosaddaqur/Scientific-Calculator';
-    } catch {
-      return 'https://github.com/engrmosaddaqur/Scientific-Calculator';
-    }
-  });
-
-  const cleanRepoUrl = repoUrl.trim().replace(/\.git$/i, '').replace(/\/+$/, '');
-  const isValidGithubUrl = /^https:\/\/github\.com\/[^/\s]+\/[^/\s]+$/i.test(cleanRepoUrl);
-
-  const handleRepoChange = (val: string) => {
-    setRepoUrl(val);
-    try {
-      localStorage.setItem('sifi_github_repo_v1', val);
-    } catch {
-      // ignore storage errors
-    }
-  };
 
   return (
     <div className="space-y-4 max-w-3xl">
@@ -580,145 +561,6 @@ export const AboutModule: React.FC<{ language: LanguageCode }> = ({ language }) 
             <span>·</span>
             <span>Offline-Capable Mathematics Suite</span>
           </div>
-        </div>
-      </div>
-
-      {/* GitHub Releases Download Section (Android APK & Windows EXE) */}
-      <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#161920] p-5 space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <Download className="w-5 h-5 text-indigo-500" />
-            <h3 className="font-bold text-base text-slate-900 dark:text-white">
-              {language === 'bn'
-                ? 'GitHub ডাউনলোড (Android APK ও Windows EXE)'
-                : 'GitHub Downloads (Android APK & Windows EXE)'}
-            </h3>
-          </div>
-          {isValidGithubUrl && (
-            <a
-              href={`${cleanRepoUrl}/releases`}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="text-xs font-semibold text-indigo-600 dark:text-indigo-400 hover:underline flex items-center gap-1"
-            >
-              <span>{language === 'bn' ? 'সব রিলিজ দেখুন' : 'All Releases'}</span>
-              <ExternalLink className="w-3.5 h-3.5" />
-            </a>
-          )}
-        </div>
-
-        <div className="space-y-1.5">
-          <label className="text-xs font-medium text-slate-500 dark:text-slate-400 block">
-            {language === 'bn'
-              ? 'আপনার GitHub Repository URL দিন:'
-              : 'Your GitHub Repository URL:'}
-          </label>
-          <input
-            type="url"
-            value={repoUrl}
-            onChange={(e) => handleRepoChange(e.target.value)}
-            placeholder="https://github.com/username/s-calculator"
-            className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-[#0D0F13] font-mono text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500"
-          />
-        </div>
-
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-          <a
-            href={
-              isValidGithubUrl
-                ? `${cleanRepoUrl}/releases/latest/download/S-Calculator-android.apk`
-                : '#releases'
-            }
-            target={isValidGithubUrl ? '_blank' : undefined}
-            rel="noopener noreferrer"
-            className={`p-3 rounded-xl border flex items-center gap-3 transition-colors ${
-              isValidGithubUrl
-                ? 'border-emerald-500/40 bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300'
-                : 'border-slate-200 dark:border-slate-800 opacity-50 pointer-events-none'
-            }`}
-          >
-            <Smartphone className="w-5 h-5 shrink-0" />
-            <div className="min-w-0">
-              <div className="text-xs font-bold truncate">Android APK</div>
-              <div className="text-[11px] opacity-80 truncate">S-Calculator-android.apk</div>
-            </div>
-          </a>
-
-          <a
-            href={
-              isValidGithubUrl
-                ? `${cleanRepoUrl}/releases/latest/download/S-Calculator-Setup-win-x64.exe`
-                : '#releases'
-            }
-            target={isValidGithubUrl ? '_blank' : undefined}
-            rel="noopener noreferrer"
-            className={`p-3 rounded-xl border flex items-center gap-3 transition-colors ${
-              isValidGithubUrl
-                ? 'border-indigo-500/40 bg-indigo-500/10 hover:bg-indigo-500/20 text-indigo-700 dark:text-indigo-300'
-                : 'border-slate-200 dark:border-slate-800 opacity-50 pointer-events-none'
-            }`}
-          >
-            <Monitor className="w-5 h-5 shrink-0" />
-            <div className="min-w-0">
-              <div className="text-xs font-bold truncate">Windows Setup (.exe)</div>
-              <div className="text-[11px] opacity-80 truncate">Installer (64-bit)</div>
-            </div>
-          </a>
-
-          <a
-            href={
-              isValidGithubUrl
-                ? `${cleanRepoUrl}/releases/latest/download/S-Calculator-Portable-win-x64.exe`
-                : '#releases'
-            }
-            target={isValidGithubUrl ? '_blank' : undefined}
-            rel="noopener noreferrer"
-            className={`p-3 rounded-xl border flex items-center gap-3 transition-colors ${
-              isValidGithubUrl
-                ? 'border-sky-500/40 bg-sky-500/10 hover:bg-sky-500/20 text-sky-700 dark:text-sky-300'
-                : 'border-slate-200 dark:border-slate-800 opacity-50 pointer-events-none'
-            }`}
-          >
-            <Monitor className="w-5 h-5 shrink-0" />
-            <div className="min-w-0">
-              <div className="text-xs font-bold truncate">Windows Portable (.exe)</div>
-              <div className="text-[11px] opacity-80 truncate">No-install EXE</div>
-            </div>
-          </a>
-        </div>
-
-        <div className="rounded-xl bg-slate-50 dark:bg-[#0D0F13] border border-slate-200 dark:border-slate-800 p-3.5 text-xs text-slate-600 dark:text-slate-300 space-y-1.5">
-          <div className="font-semibold text-slate-900 dark:text-white flex items-center justify-between gap-2">
-            <span>
-              {language === 'bn'
-                ? 'GitHub-এ APK ও EXE বিল্ড করার নিয়ম:'
-                : 'How GitHub builds your APK & EXE automatically:'}
-            </span>
-            {isValidGithubUrl && (
-              <a
-                href={`${cleanRepoUrl}/actions/workflows/build-releases.yml`}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="text-indigo-600 dark:text-indigo-400 hover:underline flex items-center gap-1 shrink-0"
-              >
-                <span>GitHub Actions</span>
-                <ExternalLink className="w-3 h-3" />
-              </a>
-            )}
-          </div>
-          {language === 'bn' ? (
-            <ol className="list-decimal list-inside space-y-1 leading-relaxed">
-              <li>প্রজেক্টটি আপনার GitHub রিপোজিটরিতে Push/Export করুন।</li>
-              <li>GitHub-এর <strong>Actions</strong> ট্যাবে গিয়ে <strong>Build Android APK & Windows EXE</strong> রান করুন (অথবা <code className="font-mono">v1.0.0</code> ট্যাগ পুশ করুন)।</li>
-              <li>বিল্ড শেষ হলে <strong>Releases</strong> পেজে এবং উপরের বাটনে ক্লিক করে সরাসরি <code className="font-mono">.apk</code> ও <code className="font-mono">.exe</code> ডাউনলোড করুন।</li>
-            </ol>
-          ) : (
-            <ol className="list-decimal list-inside space-y-1 leading-relaxed">
-              <li>Push or export this project to your GitHub repository.</li>
-              <li>Open the <strong>Actions</strong> tab on GitHub and run <strong>Build Android APK & Windows EXE</strong> (or push a tag like <code className="font-mono">v1.0.0</code>).</li>
-              <li>Download <code className="font-mono">.apk</code> and <code className="font-mono">.exe</code> directly from GitHub Releases or the buttons above.</li>
-            </ol>
-          )}
         </div>
       </div>
 
