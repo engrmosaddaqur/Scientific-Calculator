@@ -1,4 +1,4 @@
-# SIFI CALCULATOR
+# S-Calculator
 
 Advanced Scientific Calculator, Symbolic CAS, 2D Graphing Calculator, Calculus Suite, Matrix/Vector/Complex Engine & Universal Unit Converter (Developer: Mosaddaq, v1.0).
 
@@ -6,9 +6,9 @@ Advanced Scientific Calculator, Symbolic CAS, 2D Graphing Calculator, Calculus S
 
 Whenever you push to `main` / `master`, push a `v*` tag, or run **Build Android APK & Windows EXE** in GitHub Actions, the workflow automatically builds and publishes:
 
-- **Android APK**: `SIFI-CALCULATOR-android.apk`
-- **Windows Installer (.exe)**: `SIFI-CALCULATOR-Setup-win-x64.exe`
-- **Windows Portable (.exe)**: `SIFI-CALCULATOR-Portable-win-x64.exe`
+- **Android APK**: `S-Calculator-android.apk`
+- **Windows Installer (.exe)**: `S-Calculator-Setup-win-x64.exe`
+- **Windows Portable (.exe)**: `S-Calculator-Portable-win-x64.exe`
 
 ### Troubleshooting GitHub Release Permissions
 

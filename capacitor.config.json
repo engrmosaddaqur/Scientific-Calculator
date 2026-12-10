@@ -1,6 +1,6 @@
 {
-  "appId": "com.mosaddaq.sificalculator",
-  "appName": "SIFI CALCULATOR",
+  "appId": "com.mosaddaq.scalculator",
+  "appName": "S-Calculator",
   "webDir": "dist",
   "android": {
     "allowMixedContent": false

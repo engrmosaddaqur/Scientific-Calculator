@@ -1,25 +1,31 @@
 {
-  "appId": "com.mosaddaq.sificalculator",
-  "productName": "SIFI CALCULATOR",
+  "appId": "com.mosaddaq.scalculator",
+  "productName": "S-Calculator",
   "copyright": "Copyright © 2026 Mosaddaq",
   "electronVersion": "33.2.1",
+  "asar": true,
+  "compression": "maximum",
+  "electronLanguages": ["en-US"],
   "directories": {
     "output": "release-win"
   },
   "files": [
     "dist/**/*",
     "electron/main.cjs",
-    "package.json"
+    "electron/icon.png",
+    "electron/icon.ico",
+    "package.json",
+    "!node_modules/**/*"
   ],
   "extraMetadata": {
-    "name": "sifi-calculator",
+    "name": "s-calculator",
     "version": "1.0.0",
-    "description": "SIFI CALCULATOR - Scientific, CAS, Graphing & Unit Converter",
+    "description": "S-Calculator - Scientific, CAS, Graphing & Unit Converter",
     "author": "Mosaddaq",
     "main": "electron/main.cjs"
   },
   "win": {
-    "signAndEditExecutable": false,
+    "icon": "electron/icon.ico",
     "target": [
       {
         "target": "nsis",
@@ -34,10 +40,12 @@
   "nsis": {
     "oneClick": false,
     "allowToChangeInstallationDirectory": true,
-    "artifactName": "SIFI-CALCULATOR-Setup-win-x64.exe",
-    "shortcutName": "SIFI CALCULATOR"
+    "installerIcon": "electron/icon.ico",
+    "uninstallerIcon": "electron/icon.ico",
+    "artifactName": "S-Calculator-Setup-win-x64.exe",
+    "shortcutName": "S-Calculator"
   },
   "portable": {
-    "artifactName": "SIFI-CALCULATOR-Portable-win-x64.exe"
+    "artifactName": "S-Calculator-Portable-win-x64.exe"
   }
 }

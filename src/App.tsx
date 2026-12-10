@@ -42,6 +42,14 @@ import {
 } from './types/calculator';
 import { TRANSLATIONS } from './i18n/translations';
 import { EvalResult, evaluateExpression } from './engine/mathCore';
+import {
+  SLOT_CHAR,
+  backspaceSmart,
+  insertSmartToken,
+  moveCursorSmart,
+  snapCursorPos,
+  toPlainMathExpression,
+} from './engine/mathTemplates';
 import { CasOperation, runCasOperation } from './engine/casEngine';
 import { triggerKeyFeedback } from './utils/feedback';
 import { MathDisplay } from './components/MathDisplay';
@@ -213,24 +221,29 @@ export default function App() {
   };
 
   const insertToken = useCallback(
-    (token: string, offsetBack = 0) => {
+    (
+      token: string,
+      offsetBack?: number,
+      options?: { wrapPrecedingOperand?: boolean }
+    ) => {
       feedback();
       setSubmittedResult(null);
-      setExpression((prev) => prev.slice(0, cursorPos) + token + prev.slice(cursorPos));
-      setCursorPos((pos) => pos + token.length - offsetBack);
+      const next = insertSmartToken(expression, cursorPos, token, offsetBack, options);
+      setExpression(next.expression);
+      setCursorPos(next.cursorPos);
       clearModifiers();
     },
-    [cursorPos, feedback]
+    [expression, cursorPos, feedback]
   );
 
   const handleBackspace = useCallback(() => {
     feedback();
     setSubmittedResult(null);
-    if (cursorPos === 0) return;
-    setExpression((prev) => prev.slice(0, cursorPos - 1) + prev.slice(cursorPos));
-    setCursorPos((p) => Math.max(0, p - 1));
+    const next = backspaceSmart(expression, cursorPos);
+    setExpression(next.expression);
+    setCursorPos(next.cursorPos);
     clearModifiers();
-  }, [cursorPos, feedback]);
+  }, [expression, cursorPos, feedback]);
 
   const handleAllClear = useCallback(() => {
     feedback();
@@ -277,7 +290,17 @@ export default function App() {
   const handleRunCasInline = useCallback(
     (op: CasOperation) => {
       feedback();
-      const targetExpr = expression.trim() || 'x^2 - 4';
+      const rawTarget = expression.trim() || 'x^2 - 4';
+      if (rawTarget.includes(SLOT_CHAR)) {
+        setSubmittedResult({
+          ok: false,
+          display: '',
+          error: 'Fill empty input box □ before running CAS',
+        });
+        clearModifiers();
+        return;
+      }
+      const targetExpr = toPlainMathExpression(rawTarget);
       const casRes = runCasOperation(targetExpr, op, 'x');
       if (casRes.ok) {
         setSubmittedResult({
@@ -307,17 +330,18 @@ export default function App() {
     [expression, settings.angleMode, feedback]
   );
 
-  const handleMoveCursor = (dir: 'left' | 'right' | 'up' | 'down') => {
-    feedback();
-    if (dir === 'left') setCursorPos((p) => Math.max(0, p - 1));
-    else if (dir === 'right') setCursorPos((p) => Math.min(expression.length, p + 1));
-    else if (dir === 'up' && history.length > 0) {
-      setExpression(history[0].expression);
-      setCursorPos(history[0].expression.length);
-    } else if (dir === 'down') {
-      setCursorPos(expression.length);
-    }
-  };
+  const handleMoveCursor = useCallback(
+    (dir: 'left' | 'right' | 'up' | 'down') => {
+      feedback();
+      if (dir === 'up' && !expression.trim() && history.length > 0) {
+        setExpression(history[0].expression);
+        setCursorPos(snapCursorPos(history[0].expression, history[0].expression.length));
+        return;
+      }
+      setCursorPos((p) => moveCursorSmart(expression, p, dir));
+    },
+    [expression, history, feedback]
+  );
 
   // Physical Keyboard Support on Calculator screens
   useEffect(() => {
@@ -327,7 +351,16 @@ export default function App() {
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
       if (e.metaKey || e.ctrlKey || e.altKey) return;
 
-      if (/^[0-9.()+\-*/^,%]$/.test(e.key)) {
+      if (e.key === '^') {
+        e.preventDefault();
+        insertToken('pow(□,□)', undefined, { wrapPrecedingOperand: true });
+      } else if (e.key === '(') {
+        e.preventDefault();
+        insertToken('(□)');
+      } else if (e.key === '[') {
+        e.preventDefault();
+        insertToken('[□]');
+      } else if (/^[0-9.)+\-*/,%\]=]$/.test(e.key) && e.key !== '=') {
         e.preventDefault();
         const tok = e.key === '*' ? '×' : e.key === '/' ? '÷' : e.key;
         insertToken(tok);
@@ -342,15 +375,21 @@ export default function App() {
         handleAllClear();
       } else if (e.key === 'ArrowLeft') {
         e.preventDefault();
-        setCursorPos((p) => Math.max(0, p - 1));
+        handleMoveCursor('left');
       } else if (e.key === 'ArrowRight') {
         e.preventDefault();
-        setCursorPos((p) => Math.min(expression.length, p + 1));
+        handleMoveCursor('right');
+      } else if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        handleMoveCursor('up');
+      } else if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        handleMoveCursor('down');
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [isCalculatorView, expression.length, insertToken, handleEvaluate, handleBackspace, handleAllClear]);
+  }, [isCalculatorView, insertToken, handleEvaluate, handleBackspace, handleAllClear, handleMoveCursor]);
 
   const cycleAngleMode = () => {
     feedback();
@@ -415,11 +454,12 @@ export default function App() {
       <div className="px-3.5 pt-3 pb-2.5 border-b border-slate-200 dark:border-slate-800 space-y-2.5">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
-            <svg viewBox="0 0 36 36" className="w-6 h-6 rounded-lg shrink-0" aria-hidden="true">
-              <rect width="36" height="36" rx="8" fill="#1E293B" />
-              <path d="M10 11 H24 L16 18.5 L24 26 H10" fill="none" stroke="#818CF8" strokeWidth="2.8" strokeLinecap="round" strokeLinejoin="round" />
-              <circle cx="26" cy="11" r="2" fill="#F4C430" />
-            </svg>
+            <img
+              src="./favicon.png"
+              alt="S-Calculator"
+              referrerPolicy="no-referrer"
+              className="w-7 h-7 rounded-lg shrink-0 object-cover shadow-xs"
+            />
             <span className="font-bold text-sm tracking-tight">{t.appName}</span>
           </div>
           <button
@@ -720,9 +760,9 @@ export default function App() {
 
       {/* CALCULATOR VIEW (Page 1 & Page 2) — Strict Fit-to-Screen (h-dvh, zero page scroll) */}
       {isCalculatorView ? (
-        <main className="flex-1 h-full min-h-0 w-full max-w-7xl mx-auto p-1.5 sm:p-3 grid grid-cols-1 lg:grid-cols-12 gap-3">
+        <main className="sifi-shell-main flex-1 h-full min-h-0 w-full max-w-7xl mx-auto p-1 sm:p-3 grid grid-cols-1 lg:grid-cols-12 gap-3">
           {/* Primary Calculator Shell (Centered on Mobile/Tablet, Left Instrument on Desktop) */}
-          <section className="lg:col-span-6 xl:col-span-5 h-full min-h-0 flex flex-col justify-between rounded-2xl border border-slate-300 dark:border-slate-800 chassis-light dark:chassis-dark p-2 sm:p-3 gap-1.5 max-w-lg w-full mx-auto">
+          <section className="sifi-shell-card lg:col-span-6 xl:col-span-5 h-full min-h-0 flex flex-col justify-between rounded-2xl border border-slate-300 dark:border-slate-800 chassis-light dark:chassis-dark p-1.5 sm:p-3 gap-1 sm:gap-1.5 max-w-lg w-full mx-auto">
             {/* LCD Display — flex-1 adapts cleanly to fill remaining height on any screen */}
             <MathDisplay
               expression={expression}
@@ -755,15 +795,15 @@ export default function App() {
               onToggleDms={() => setShowDmsMode((v) => !v)}
             />
 
-            {/* Single-Row Shortcut Toolbar directly beneath LCD (Light: dark pills like screenshot; Dark: frosted platinum pills) */}
-            <div className="flex items-center justify-between gap-1 py-0.5 shrink-0">
+            {/* Single-Row Shortcut Toolbar directly beneath LCD (Light: dark anodized capsules; Dark: frosted platinum capsules) */}
+            <div className="flex items-center justify-between gap-1.5 py-0.5 shrink-0">
               <div className="flex items-center gap-1 overflow-x-auto sifi-scroll">
                 <button
                   type="button"
                   onClick={() => setDrawerOpen(true)}
                   aria-label="Open navigation menu"
                   title="Menu"
-                  className="h-7 w-9 rounded-full border border-[#11141A] dark:border-slate-300 bg-[#1B1F29] dark:bg-gradient-to-b dark:from-[#F1F5F9] dark:to-[#D5DFEE] text-white dark:text-slate-900 flex items-center justify-center hover:brightness-110 cursor-pointer shrink-0 shadow-xs"
+                  className="h-7 w-9 rounded-full border border-[#0B0E14] dark:border-slate-300 bg-gradient-to-b from-[#252B3A] to-[#171B25] dark:from-[#F8FAFC] dark:to-[#D5DFEE] text-white dark:text-slate-900 flex items-center justify-center hover:brightness-110 active:scale-95 transition-all cursor-pointer shrink-0 shadow-sm"
                 >
                   <Menu className="w-4 h-4" />
                 </button>
@@ -776,7 +816,7 @@ export default function App() {
                   }
                   title="Toggle Dark / Light Theme"
                   aria-label="Toggle Theme"
-                  className="h-7 w-7 rounded-full border border-[#11141A] dark:border-slate-300 bg-[#1B1F29] dark:bg-gradient-to-b dark:from-[#F1F5F9] dark:to-[#D5DFEE] text-white dark:text-slate-900 flex items-center justify-center hover:brightness-110 cursor-pointer shrink-0 shadow-xs"
+                  className="h-7 w-7 rounded-full border border-[#0B0E14] dark:border-slate-300 bg-gradient-to-b from-[#252B3A] to-[#171B25] dark:from-[#F8FAFC] dark:to-[#D5DFEE] text-white dark:text-slate-900 flex items-center justify-center hover:brightness-110 active:scale-95 transition-all cursor-pointer shrink-0 shadow-sm"
                 >
                   {settings.theme === 'dark' ? <Sun className="w-3.5 h-3.5" /> : <Moon className="w-3.5 h-3.5" />}
                 </button>
@@ -785,7 +825,7 @@ export default function App() {
                   onClick={cycleSkin}
                   title="Cycle Display Skin"
                   aria-label="Cycle Display Skin"
-                  className="h-7 w-7 rounded-full border border-[#11141A] dark:border-slate-300 bg-[#1B1F29] dark:bg-gradient-to-b dark:from-[#F1F5F9] dark:to-[#D5DFEE] text-white dark:text-slate-900 flex items-center justify-center hover:brightness-110 cursor-pointer shrink-0 shadow-xs"
+                  className="h-7 w-7 rounded-full border border-[#0B0E14] dark:border-slate-300 bg-gradient-to-b from-[#252B3A] to-[#171B25] dark:from-[#F8FAFC] dark:to-[#D5DFEE] text-white dark:text-slate-900 flex items-center justify-center hover:brightness-110 active:scale-95 transition-all cursor-pointer shrink-0 shadow-sm"
                 >
                   <Palette className="w-3.5 h-3.5" />
                 </button>
@@ -794,7 +834,7 @@ export default function App() {
                   onClick={() => setActiveModule('constants')}
                   title={t.modules.constants}
                   aria-label={t.modules.constants}
-                  className="h-7 w-7 rounded-full border border-[#11141A] dark:border-slate-300 bg-[#1B1F29] dark:bg-gradient-to-b dark:from-[#F1F5F9] dark:to-[#D5DFEE] text-white dark:text-slate-900 flex items-center justify-center hover:brightness-110 cursor-pointer shrink-0 shadow-xs"
+                  className="h-7 w-7 rounded-full border border-[#0B0E14] dark:border-slate-300 bg-gradient-to-b from-[#252B3A] to-[#171B25] dark:from-[#F8FAFC] dark:to-[#D5DFEE] text-white dark:text-slate-900 flex items-center justify-center hover:brightness-110 active:scale-95 transition-all cursor-pointer shrink-0 shadow-sm"
                 >
                   <Sigma className="w-3.5 h-3.5" />
                 </button>
@@ -803,7 +843,7 @@ export default function App() {
                   onClick={() => setActiveModule('settings')}
                   title={t.modules.settings}
                   aria-label={t.modules.settings}
-                  className="h-7 w-7 rounded-full border border-[#11141A] dark:border-slate-300 bg-[#1B1F29] dark:bg-gradient-to-b dark:from-[#F1F5F9] dark:to-[#D5DFEE] text-white dark:text-slate-900 flex items-center justify-center hover:brightness-110 cursor-pointer shrink-0 shadow-xs"
+                  className="h-7 w-7 rounded-full border border-[#0B0E14] dark:border-slate-300 bg-gradient-to-b from-[#252B3A] to-[#171B25] dark:from-[#F8FAFC] dark:to-[#D5DFEE] text-white dark:text-slate-900 flex items-center justify-center hover:brightness-110 active:scale-95 transition-all cursor-pointer shrink-0 shadow-sm"
                 >
                   <Sliders className="w-3.5 h-3.5" />
                 </button>
@@ -812,7 +852,7 @@ export default function App() {
                   onClick={() => setActiveModule('converter')}
                   title={t.modules.converter}
                   aria-label={t.modules.converter}
-                  className="h-7 w-7 rounded-full border border-[#11141A] dark:border-slate-300 bg-[#1B1F29] dark:bg-gradient-to-b dark:from-[#F1F5F9] dark:to-[#D5DFEE] text-white dark:text-slate-900 flex items-center justify-center hover:brightness-110 cursor-pointer shrink-0 shadow-xs"
+                  className="h-7 w-7 rounded-full border border-[#0B0E14] dark:border-slate-300 bg-gradient-to-b from-[#252B3A] to-[#171B25] dark:from-[#F8FAFC] dark:to-[#D5DFEE] text-white dark:text-slate-900 flex items-center justify-center hover:brightness-110 active:scale-95 transition-all cursor-pointer shrink-0 shadow-sm"
                 >
                   <ArrowLeftRight className="w-3.5 h-3.5" />
                 </button>
@@ -821,7 +861,7 @@ export default function App() {
                   onClick={() => setActiveModule('graphing')}
                   title={t.modules.graphing}
                   aria-label={t.modules.graphing}
-                  className="h-7 w-7 rounded-full border border-[#11141A] dark:border-slate-300 bg-[#1B1F29] dark:bg-gradient-to-b dark:from-[#F1F5F9] dark:to-[#D5DFEE] text-white dark:text-slate-900 flex items-center justify-center hover:brightness-110 cursor-pointer shrink-0 shadow-xs"
+                  className="h-7 w-7 rounded-full border border-[#0B0E14] dark:border-slate-300 bg-gradient-to-b from-[#252B3A] to-[#171B25] dark:from-[#F8FAFC] dark:to-[#D5DFEE] text-white dark:text-slate-900 flex items-center justify-center hover:brightness-110 active:scale-95 transition-all cursor-pointer shrink-0 shadow-sm"
                 >
                   <LineChart className="w-3.5 h-3.5" />
                 </button>
@@ -829,7 +869,7 @@ export default function App() {
                   type="button"
                   onClick={() => updateSettings({ language: settings.language === 'en' ? 'bn' : 'en' })}
                   title="Switch English / বাংলা"
-                  className="h-7 px-2 rounded-full border border-[#11141A] dark:border-slate-300 bg-[#1B1F29] dark:bg-gradient-to-b dark:from-[#F1F5F9] dark:to-[#D5DFEE] text-white dark:text-slate-900 flex items-center gap-1 text-[10px] font-semibold hover:brightness-110 cursor-pointer shrink-0 shadow-xs"
+                  className="h-7 px-2 rounded-full border border-[#0B0E14] dark:border-slate-300 bg-gradient-to-b from-[#252B3A] to-[#171B25] dark:from-[#F8FAFC] dark:to-[#D5DFEE] text-white dark:text-slate-900 flex items-center gap-1 text-[10px] font-semibold hover:brightness-110 active:scale-95 transition-all cursor-pointer shrink-0 shadow-sm"
                 >
                   <span>{settings.language === 'en' ? 'EN' : 'বাং'}</span>
                 </button>
@@ -839,7 +879,7 @@ export default function App() {
                 type="button"
                 onClick={cycleAngleMode}
                 title="Cycle DEG / RAD / GRAD"
-                className="h-7 px-2.5 rounded-full bg-[#1B1F29] dark:bg-gradient-to-b dark:from-white dark:to-[#DCE4F0] text-white dark:text-slate-950 border border-[#11141A] dark:border-slate-200 font-mono text-[11px] font-bold hover:brightness-110 transition-all cursor-pointer shrink-0 shadow-xs"
+                className="h-7 px-2.5 rounded-full bg-gradient-to-b from-[#252B3A] to-[#171B25] dark:from-white dark:to-[#DCE4F0] text-white dark:text-slate-950 border border-[#0B0E14] dark:border-slate-200 font-mono text-[11px] font-bold hover:brightness-110 active:scale-95 transition-all cursor-pointer shrink-0 shadow-sm"
               >
                 {settings.angleMode}
               </button>
@@ -1016,7 +1056,10 @@ export default function App() {
                   onEvaluate={handleEvaluate}
                   onRunCasInline={handleRunCasInline}
                   onSendToGraph={() => {
-                    setGraphSeedExpr(expression.trim() || 'x^2 - 2');
+                    const clean = expression.includes(SLOT_CHAR)
+                      ? 'x^2 - 2'
+                      : toPlainMathExpression(expression.trim()) || 'x^2 - 2';
+                    setGraphSeedExpr(clean);
                     setActiveModule('graphing');
                   }}
                   onNavigateModule={(mod) => {
@@ -1094,12 +1137,12 @@ export default function App() {
               </div>
               <div className="flex flex-wrap gap-1.5">
                 {[
-                  'sin(30) + 5/2',
+                  'Sin(30) + frac(5,2)',
                   '³√(27) + 5!',
-                  '∫(x^2,x,0,3)',
+                  '∫(pow(x,2),x,0,3)',
                   'Σ(k,k,1,10)',
                   'det([[4,2],[1,3]])',
-                  '5C2 + 5P2',
+                  'mixed(1,2,3) + frac(1,3)',
                 ].map((preset) => (
                   <button
                     key={preset}

@@ -1,15 +1,21 @@
-const { app, BrowserWindow, Menu, shell } = require('electron');
+const { app, BrowserWindow, Menu, shell, screen } = require('electron');
 const path = require('path');
 
 function createWindow() {
   Menu.setApplicationMenu(null);
 
+  const workArea = screen.getPrimaryDisplay().workAreaSize;
+  const targetWidth = Math.min(352, Math.max(320, workArea.width - 24));
+  const targetHeight = Math.min(610, Math.max(520, workArea.height - 32));
+
   const win = new BrowserWindow({
-    width: 480,
-    height: 860,
-    minWidth: 380,
-    minHeight: 680,
-    title: 'SIFI CALCULATOR',
+    width: targetWidth,
+    height: targetHeight,
+    minWidth: 320,
+    minHeight: 520,
+    useContentSize: true,
+    title: 'S-Calculator',
+    icon: path.join(__dirname, 'icon.png'),
     backgroundColor: '#0B0D11',
     autoHideMenuBar: true,
     webPreferences: {

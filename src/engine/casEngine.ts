@@ -1,5 +1,6 @@
 import { all, create } from 'mathjs';
 import { preprocessExpression } from './mathCore';
+import { toPlainMathExpression } from './mathTemplates';
 
 const math = create(all);
 
@@ -247,13 +248,13 @@ function symbolicIntegrate(expr: string, v = 'x'): string | null {
     return `${formatPolynomial(intCoeffs, v)} + C`;
   }
 
-  const clean = expr.replace(/\s+/g, '');
+  const clean = preprocessExpression(expr).replace(/\s+/g, '');
   if (clean === `sin(${v})`) return `-cos(${v}) + C`;
   if (clean === `cos(${v})`) return `sin(${v}) + C`;
   if (clean === `tan(${v})`) return `-ln(|cos(${v})|) + C`;
   if (clean === `e^${v}` || clean === `exp(${v})`) return `e^${v} + C`;
   if (clean === `1/${v}`) return `ln(|${v}|) + C`;
-  if (clean === `ln(${v})`) return `${v}·ln(${v}) - ${v} + C`;
+  if (clean === `log(${v})` || clean === `ln(${v})`) return `${v}·ln(${v}) - ${v} + C`;
   if (clean === `sec(${v})^2`) return `tan(${v}) + C`;
   if (clean === `1/(1+${v}^2)`) return `atan(${v}) + C`;
   if (clean === `1/sqrt(1-${v}^2)`) return `asin(${v}) + C`;
@@ -413,8 +414,8 @@ export function runCasOperation(
     }
 
     if (operation === 'SOLVE') {
-      // Handle lhs = rhs or expr = 0
-      const parts = expr.split('=');
+      // Handle lhs = rhs, lhs == rhs, or expr = 0
+      const parts = expr.split(/==|=/);
       const targetExpr = parts.length === 2 ? `(${parts[0]}) - (${parts[1]})` : expr;
       const poly = extractPolynomialCoeffs(targetExpr, variable);
       if (poly) {
@@ -524,20 +525,35 @@ export function runCasOperation(
     }
 
     if (operation === 'PARTIAL') {
-      // Split on top-level '/' outside parentheses
+      // Unwrap outer parentheses (e.g., from frac(a, b) -> ((a)/(b))) and split on top-level '/'
+      let target = toPlainMathExpression(expr).trim();
+      while (target.startsWith('(') && target.endsWith(')')) {
+        let d = 0;
+        let wrapsAll = true;
+        for (let i = 0; i < target.length; i++) {
+          if (target[i] === '(') d++;
+          else if (target[i] === ')') d--;
+          if (d === 0 && i < target.length - 1) {
+            wrapsAll = false;
+            break;
+          }
+        }
+        if (!wrapsAll) break;
+        target = target.slice(1, -1).trim();
+      }
       let depth = 0;
       let slashIdx = -1;
-      for (let i = 0; i < expr.length; i++) {
-        if (expr[i] === '(') depth++;
-        else if (expr[i] === ')') depth--;
-        else if (expr[i] === '/' && depth === 0) {
+      for (let i = 0; i < target.length; i++) {
+        if (target[i] === '(') depth++;
+        else if (target[i] === ')') depth--;
+        else if (target[i] === '/' && depth === 0) {
           slashIdx = i;
           break;
         }
       }
       if (slashIdx !== -1) {
-        const numStr = expr.slice(0, slashIdx).trim();
-        const denStr = expr.slice(slashIdx + 1).trim();
+        const numStr = target.slice(0, slashIdx).trim();
+        const denStr = target.slice(slashIdx + 1).trim();
         const numPoly = extractPolynomialCoeffs(numStr, variable);
         const denPoly = extractPolynomialCoeffs(denStr, variable);
         if (numPoly && denPoly && denPoly.length === 3 && numPoly.length <= 2) {

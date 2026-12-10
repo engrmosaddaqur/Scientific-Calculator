@@ -381,11 +381,19 @@ export const GraphingModule: React.FC<GraphingModuleProps> = ({ angleMode, initi
     if (!canvas) return;
     const onNativeWheel = (e: WheelEvent) => {
       e.preventDefault();
-      zoomBy(e.deltaY > 0 ? 1.15 : 0.87);
+      const factor = e.deltaY > 0 ? 1.15 : 0.87;
+      const cx = (xMin + xMax) / 2;
+      const cy = (yMin + yMax) / 2;
+      const hw = ((xMax - xMin) / 2) * factor;
+      const hh = ((yMax - yMin) / 2) * factor;
+      setXMin(cx - hw);
+      setXMax(cx + hw);
+      setYMin(cy - hh);
+      setYMax(cy + hh);
     };
     canvas.addEventListener('wheel', onNativeWheel, { passive: false });
     return () => canvas.removeEventListener('wheel', onNativeWheel);
-  });
+  }, [xMin, xMax, yMin, yMax]);
 
   const resetView = () => {
     setXMin(-8);
@@ -398,6 +406,7 @@ export const GraphingModule: React.FC<GraphingModuleProps> = ({ angleMode, initi
     const canvas = canvasRef.current;
     if (!canvas) return;
     const rect = canvas.getBoundingClientRect();
+    if (rect.width === 0 || rect.height === 0) return;
     const px = e.clientX - rect.left;
     const py = e.clientY - rect.top;
 
@@ -589,7 +598,10 @@ export const GraphingModule: React.FC<GraphingModuleProps> = ({ angleMode, initi
               <input
                 type="number"
                 value={Number(xMin.toFixed(2))}
-                onChange={(e) => setXMin(parseFloat(e.target.value) || -10)}
+                onChange={(e) => {
+                  const v = parseFloat(e.target.value);
+                  if (!Number.isNaN(v)) setXMin(v);
+                }}
                 className="w-20 rounded border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-[#0D0F13] px-2 py-1 text-right"
               />
             </label>
@@ -598,7 +610,10 @@ export const GraphingModule: React.FC<GraphingModuleProps> = ({ angleMode, initi
               <input
                 type="number"
                 value={Number(xMax.toFixed(2))}
-                onChange={(e) => setXMax(parseFloat(e.target.value) || 10)}
+                onChange={(e) => {
+                  const v = parseFloat(e.target.value);
+                  if (!Number.isNaN(v)) setXMax(v);
+                }}
                 className="w-20 rounded border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-[#0D0F13] px-2 py-1 text-right"
               />
             </label>
@@ -607,7 +622,10 @@ export const GraphingModule: React.FC<GraphingModuleProps> = ({ angleMode, initi
               <input
                 type="number"
                 value={Number(yMin.toFixed(2))}
-                onChange={(e) => setYMin(parseFloat(e.target.value) || -6)}
+                onChange={(e) => {
+                  const v = parseFloat(e.target.value);
+                  if (!Number.isNaN(v)) setYMin(v);
+                }}
                 className="w-20 rounded border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-[#0D0F13] px-2 py-1 text-right"
               />
             </label>
@@ -616,7 +634,10 @@ export const GraphingModule: React.FC<GraphingModuleProps> = ({ angleMode, initi
               <input
                 type="number"
                 value={Number(yMax.toFixed(2))}
-                onChange={(e) => setYMax(parseFloat(e.target.value) || 6)}
+                onChange={(e) => {
+                  const v = parseFloat(e.target.value);
+                  if (!Number.isNaN(v)) setYMax(v);
+                }}
                 className="w-20 rounded border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-[#0D0F13] px-2 py-1 text-right"
               />
             </label>
@@ -724,14 +745,20 @@ export const GraphingModule: React.FC<GraphingModuleProps> = ({ angleMode, initi
                   <input
                     type="number"
                     value={tableStart}
-                    onChange={(e) => setTableStart(parseFloat(e.target.value) || 0)}
+                    onChange={(e) => {
+                      const v = parseFloat(e.target.value);
+                      if (!Number.isNaN(v)) setTableStart(v);
+                    }}
                     className="w-16 rounded border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-[#0D0F13] px-2 py-1"
                   />
                   <span>Step:</span>
                   <input
                     type="number"
                     value={tableStep}
-                    onChange={(e) => setTableStep(parseFloat(e.target.value) || 1)}
+                    onChange={(e) => {
+                      const v = parseFloat(e.target.value);
+                      if (!Number.isNaN(v)) setTableStep(v);
+                    }}
                     className="w-16 rounded border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-[#0D0F13] px-2 py-1"
                   />
                 </div>
@@ -749,8 +776,8 @@ export const GraphingModule: React.FC<GraphingModuleProps> = ({ angleMode, initi
                     </tr>
                   </thead>
                   <tbody>
-                    {tableRows.map((row) => (
-                      <tr key={row.x} className="border-b border-slate-100 dark:border-slate-800/60">
+                    {tableRows.map((row, idx) => (
+                      <tr key={idx} className="border-b border-slate-100 dark:border-slate-800/60">
                         <td className="py-1 pr-3 font-semibold">{Number(row.x.toPrecision(4))}</td>
                         {row.vals.map((v, i) => (
                           <td key={i} className="py-1 pr-3">

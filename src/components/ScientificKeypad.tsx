@@ -12,7 +12,11 @@ interface ScientificKeypadProps {
   onToggleAlpha: () => void;
   onToggleSecond: () => void;
   onToggleHyp: () => void;
-  onInsert: (token: string, cursorOffsetBack?: number) => void;
+  onInsert: (
+    token: string,
+    cursorOffsetBack?: number,
+    options?: { wrapPrecedingOperand?: boolean }
+  ) => void;
   onBackspace: () => void;
   onClear: () => void;
   onAllClear: () => void;
@@ -35,6 +39,7 @@ interface ScientificKeypadProps {
 interface SciKeyDef {
   id: string;
   primary: string;
+  primaryNode?: React.ReactNode;
   shiftLabel?: string;
   alphaLabel?: string;
   secondLabel?: string;
@@ -80,7 +85,7 @@ export const ScientificKeypad: React.FC<ScientificKeypadProps> = ({
       { label: 'MR', action: () => onRclTrigger() },
       { label: 'M+', action: () => onMemoryAdd() },
       { label: 'AC', variant: 'accent', action: onAllClear },
-      { label: '(', action: () => onInsert('(') },
+      { label: '(', action: () => onInsert('(□)') },
       { label: ')', action: () => onInsert(')') },
       { label: '%', action: () => onInsert('%') },
       { label: '÷', action: () => onInsert('÷') },
@@ -111,12 +116,12 @@ export const ScientificKeypad: React.FC<ScientificKeypadProps> = ({
             onClick={k.action}
             className={`min-h-[54px] rounded-xl font-mono text-lg font-bold border-b-[3px] cursor-pointer ${
               k.variant === 'accent'
-                ? 'bg-gradient-to-b from-[#F49D4E] to-[#EA8C3A] text-slate-950 border border-[#d67a2e] border-b-[#b86722] keycap-dark dark:keycap-light'
+                ? 'bg-gradient-to-b from-[#F5A052] to-[#E9862E] text-slate-950 border border-[#d67a2e] border-b-[#b86722] keycap-dark dark:keycap-light'
                 : k.variant === 'equals'
-                  ? 'bg-gradient-to-b from-[#6F63F6] to-[#5648EB] dark:from-[#818CF8] dark:to-[#4F46E5] text-white border border-indigo-400 border-b-indigo-800 keycap-dark dark:keycap-light'
+                  ? 'bg-gradient-to-b from-[#786DF9] to-[#5648EB] dark:from-[#818CF8] dark:to-[#4F46E5] text-white border border-indigo-400 border-b-indigo-800 keycap-dark dark:keycap-light'
                   : k.variant === 'num'
-                    ? 'bg-[#242936] dark:bg-gradient-to-b dark:from-white dark:via-[#F1F5F9] dark:to-[#DCE4F0] text-white dark:text-slate-950 border border-[#373E50] dark:border-white/90 border-b-[#11141B] dark:border-b-[#8A9BB3] keycap-dark dark:keycap-light'
-                    : 'bg-[#1B1F29] dark:bg-gradient-to-b dark:from-[#E2E8F0] dark:to-[#C4D0E2] text-white dark:text-slate-900 border border-[#2E3444] dark:border-[#F1F5F9] border-b-[#0D1016] dark:border-b-[#7A8BA3] keycap-dark dark:keycap-light'
+                    ? 'bg-gradient-to-b from-[#2A303F] to-[#202531] dark:from-white dark:via-[#F1F5F9] dark:to-[#DCE4F0] text-white dark:text-slate-950 border border-[#3B4357] dark:border-white/90 border-b-[#11141B] dark:border-b-[#8A9BB3] keycap-dark dark:keycap-light'
+                    : 'bg-gradient-to-b from-[#212633] to-[#181C26] dark:from-[#E2E8F0] dark:to-[#C4D0E2] text-white dark:text-slate-900 border border-[#32394B] dark:border-[#F1F5F9] border-b-[#0D1016] dark:border-b-[#7A8BA3] keycap-dark dark:keycap-light'
             }`}
           >
             {k.label}
@@ -157,8 +162,8 @@ export const ScientificKeypad: React.FC<ScientificKeypadProps> = ({
       primary: '∫dx',
       shiftLabel: 'd/dx',
       alphaLabel: ';',
-      onPress: () => onInsert('∫(,x,0,1)', 7),
-      onShift: () => onInsert('diff(,x,1)', 5),
+      onPress: () => onInsert('∫(□,x,□,□)'),
+      onShift: () => onInsert('diff(□,x,□)'),
       onAlpha: () => onInsert(','),
     },
   ];
@@ -167,20 +172,33 @@ export const ScientificKeypad: React.FC<ScientificKeypadProps> = ({
     {
       id: 'inv',
       primary: 'x⁻¹',
+      primaryNode: (
+        <span className="inline-flex items-baseline">
+          <span>x</span>
+          <sup className="text-[9px] leading-none ml-[0.5px]">−1</sup>
+        </span>
+      ),
       shiftLabel: 'x!',
       alphaLabel: 'mod',
-      onPress: () => onInsert('⁻¹'),
+      onPress: () => onInsert('pow(□,-1)', undefined, { wrapPrecedingOperand: true }),
       onShift: () => onInsert('!'),
-      onAlpha: () => onInsert(' mod '),
+      onAlpha: () => onInsert('mod(□,□)'),
     },
     {
       id: 'logxy',
       primary: 'Logₓy',
+      primaryNode: (
+        <span className="inline-flex items-baseline">
+          <span>Log</span>
+          <sub className="text-[8.5px] leading-none mx-[0.5px]">x</sub>
+          <span>y</span>
+        </span>
+      ),
       shiftLabel: 'Σ',
       alphaLabel: 'Π',
-      onPress: () => onInsert('logBase(,)', 2),
-      onShift: () => onInsert('Σ(,x,1,5)', 7),
-      onAlpha: () => onInsert('Π(,x,1,5)', 7),
+      onPress: () => onInsert('logBase(□,□)'),
+      onShift: () => onInsert('Σ(□,k,□,□)'),
+      onAlpha: () => onInsert('Π(□,k,□,□)'),
     },
   ];
 
@@ -189,55 +207,73 @@ export const ScientificKeypad: React.FC<ScientificKeypadProps> = ({
       {
         id: 'frac',
         primary: 'x/y',
+        primaryNode: (
+          <span className="inline-flex flex-col items-center leading-none text-[9.5px] font-bold">
+            <span className="px-1 border-b border-current pb-[1px]">x</span>
+            <span className="px-1 pt-[1px]">y</span>
+          </span>
+        ),
         shiftLabel: 'x y/z',
         alphaLabel: '÷R',
-        onPress: () => onInsert('/'),
-        onShift: onToggleSD,
-        onAlpha: () => onInsert(' mod '),
+        onPress: () => onInsert('frac(□,□)', undefined, { wrapPrecedingOperand: true }),
+        onShift: () => onInsert('mixed(□,□,□)'),
+        onAlpha: () => onInsert('mod(□,□)'),
       },
       {
         id: 'sqrt',
         primary: '√x',
         shiftLabel: '³√x',
         alphaLabel: 'mod',
-        onPress: () => onInsert('√(', 0),
-        onShift: () => onInsert('³√(', 0),
-        onAlpha: () => onInsert('mod(,)', 2),
+        onPress: () => onInsert('√(□)'),
+        onShift: () => onInsert('³√(□)'),
+        onAlpha: () => onInsert('mod(□,□)'),
       },
       {
         id: 'sq',
         primary: 'x²',
+        primaryNode: (
+          <span className="inline-flex items-baseline">
+            <span>x</span>
+            <sup className="text-[9px] leading-none ml-[0.5px]">2</sup>
+          </span>
+        ),
         shiftLabel: 'x³',
         alphaLabel: 'Ceil',
-        onPress: () => onInsert('²'),
-        onShift: () => onInsert('³'),
-        onAlpha: () => onInsert('ceil(', 0),
+        onPress: () => onInsert('pow(□,2)', undefined, { wrapPrecedingOperand: true }),
+        onShift: () => onInsert('pow(□,3)', undefined, { wrapPrecedingOperand: true }),
+        onAlpha: () => onInsert('ceil(□)'),
       },
       {
         id: 'pow',
         primary: 'xʸ',
+        primaryNode: (
+          <span className="inline-flex items-baseline">
+            <span>x</span>
+            <sup className="text-[9px] leading-none ml-[0.5px]">y</sup>
+          </span>
+        ),
         shiftLabel: 'ⁿ√x',
         alphaLabel: 'Floor',
-        onPress: () => onInsert('^'),
-        onShift: () => onInsert('nroot(,)', 2),
-        onAlpha: () => onInsert('floor(', 0),
+        onPress: () => onInsert('pow(□,□)', undefined, { wrapPrecedingOperand: true }),
+        onShift: () => onInsert('nroot(□,□)'),
+        onAlpha: () => onInsert('floor(□)'),
       },
       {
         id: 'log',
         primary: 'Log',
         shiftLabel: '10ˣ',
         alphaLabel: 'Abs',
-        onPress: () => onInsert('log(', 0),
-        onShift: () => onInsert('10^('),
-        onAlpha: () => onInsert('abs(', 0),
+        onPress: () => onInsert('Log(□)'),
+        onShift: () => onInsert('pow(10,□)'),
+        onAlpha: () => onInsert('abs(□)'),
       },
       {
         id: 'ln',
         primary: 'Ln',
         shiftLabel: 'eˣ',
         alphaLabel: 't',
-        onPress: () => onInsert('ln(', 0),
-        onShift: () => onInsert('e^('),
+        onPress: () => onInsert('Ln(□)'),
+        onShift: () => onInsert('pow(e,□)'),
         onAlpha: () => onInsert('t'),
       },
     ],
@@ -248,7 +284,7 @@ export const ScientificKeypad: React.FC<ScientificKeypadProps> = ({
         shiftLabel: '∠',
         alphaLabel: 'a',
         onPress: () => onInsert('-'),
-        onShift: () => onInsert('Pol(,)', 2),
+        onShift: () => onInsert('pol(□,□)'),
         onAlpha: () => onInsert('a'),
       },
       {
@@ -266,7 +302,7 @@ export const ScientificKeypad: React.FC<ScientificKeypadProps> = ({
         shiftLabel: '|x|',
         alphaLabel: 'c',
         onPress: onToggleHyp,
-        onShift: () => onInsert('abs(', 0),
+        onShift: () => onInsert('abs(□)'),
         onAlpha: () => onInsert('c'),
       },
       {
@@ -275,10 +311,10 @@ export const ScientificKeypad: React.FC<ScientificKeypadProps> = ({
         shiftLabel: hypActive ? 'Sinh⁻¹' : 'Sin⁻¹',
         alphaLabel: 'd',
         secondLabel: 'Csc',
-        onPress: () => onInsert(hypActive ? 'sinh(' : 'Sin('),
-        onShift: () => onInsert(hypActive ? 'asinh(' : 'Sin⁻¹('),
+        onPress: () => onInsert(hypActive ? 'Sinh(□)' : 'Sin(□)'),
+        onShift: () => onInsert(hypActive ? 'Sinh⁻¹(□)' : 'Sin⁻¹(□)'),
         onAlpha: () => onInsert('d'),
-        onSecond: () => onInsert('Csc('),
+        onSecond: () => onInsert('Csc(□)'),
       },
       {
         id: 'cos',
@@ -286,10 +322,10 @@ export const ScientificKeypad: React.FC<ScientificKeypadProps> = ({
         shiftLabel: hypActive ? 'Cosh⁻¹' : 'Cos⁻¹',
         alphaLabel: 'e',
         secondLabel: 'Sec',
-        onPress: () => onInsert(hypActive ? 'cosh(' : 'Cos('),
-        onShift: () => onInsert(hypActive ? 'acosh(' : 'Cos⁻¹('),
+        onPress: () => onInsert(hypActive ? 'Cosh(□)' : 'Cos(□)'),
+        onShift: () => onInsert(hypActive ? 'Cosh⁻¹(□)' : 'Cos⁻¹(□)'),
         onAlpha: () => onInsert('e'),
-        onSecond: () => onInsert('Sec('),
+        onSecond: () => onInsert('Sec(□)'),
       },
       {
         id: 'tan',
@@ -297,10 +333,10 @@ export const ScientificKeypad: React.FC<ScientificKeypadProps> = ({
         shiftLabel: hypActive ? 'Tanh⁻¹' : 'Tan⁻¹',
         alphaLabel: 'f',
         secondLabel: 'Cot',
-        onPress: () => onInsert(hypActive ? 'tanh(' : 'Tan('),
-        onShift: () => onInsert(hypActive ? 'atanh(' : 'Tan⁻¹('),
+        onPress: () => onInsert(hypActive ? 'Tanh(□)' : 'Tan(□)'),
+        onShift: () => onInsert(hypActive ? 'Tanh⁻¹(□)' : 'Tan⁻¹(□)'),
         onAlpha: () => onInsert('f'),
-        onSecond: () => onInsert('Cot('),
+        onSecond: () => onInsert('Cot(□)'),
       },
     ],
     [
@@ -320,16 +356,16 @@ export const ScientificKeypad: React.FC<ScientificKeypadProps> = ({
         alphaLabel: 'Cot',
         onPress: onToggleEng,
         onShift: () => onInsert('i'),
-        onAlpha: () => onInsert('Cot('),
+        onAlpha: () => onInsert('Cot(□)'),
       },
       {
         id: 'lparen',
         primary: '(',
         shiftLabel: '%',
         alphaLabel: 'Cot⁻¹',
-        onPress: () => onInsert('('),
+        onPress: () => onInsert('(□)'),
         onShift: () => onInsert('%'),
-        onAlpha: () => onInsert('acot('),
+        onAlpha: () => onInsert('Cot⁻¹(□)'),
       },
       {
         id: 'rparen',
@@ -441,8 +477,8 @@ export const ScientificKeypad: React.FC<ScientificKeypadProps> = ({
         shiftLabel: 'nPr',
         alphaLabel: 'GCD',
         onPress: () => onInsert('×'),
-        onShift: () => onInsert('P'),
-        onAlpha: () => onInsert('gcd(,)', 2),
+        onShift: () => onInsert('nPr(□,□)'),
+        onAlpha: () => onInsert('gcd(□,□)'),
       },
       {
         id: 'div',
@@ -450,8 +486,8 @@ export const ScientificKeypad: React.FC<ScientificKeypadProps> = ({
         shiftLabel: 'nCr',
         alphaLabel: 'LCM',
         onPress: () => onInsert('÷'),
-        onShift: () => onInsert('C'),
-        onAlpha: () => onInsert('lcm(,)', 2),
+        onShift: () => onInsert('nCr(□,□)'),
+        onAlpha: () => onInsert('lcm(□,□)'),
       },
     ],
     [
@@ -485,8 +521,8 @@ export const ScientificKeypad: React.FC<ScientificKeypadProps> = ({
         shiftLabel: 'Pol',
         alphaLabel: 'Ceil',
         onPress: () => onInsert('+'),
-        onShift: () => onInsert('pol(,)', 2),
-        onAlpha: () => onInsert('ceil(', 0),
+        onShift: () => onInsert('pol(□,□)'),
+        onAlpha: () => onInsert('ceil(□)'),
       },
       {
         id: 'sub',
@@ -494,8 +530,8 @@ export const ScientificKeypad: React.FC<ScientificKeypadProps> = ({
         shiftLabel: 'Rec',
         alphaLabel: 'Floor',
         onPress: () => onInsert('-'),
-        onShift: () => onInsert('rec(,)', 2),
-        onAlpha: () => onInsert('floor(', 0),
+        onShift: () => onInsert('rec(□,□)'),
+        onAlpha: () => onInsert('floor(□)'),
       },
     ],
     [
@@ -517,14 +553,14 @@ export const ScientificKeypad: React.FC<ScientificKeypadProps> = ({
         variant: 'num',
         onPress: () => onInsert('.'),
         onShift: () => onInsert('ran()'),
-        onAlpha: () => onInsert('ranInt(1,100)'),
+        onAlpha: () => onInsert('ranInt(□,□)'),
       },
       {
         id: 'exp',
         primary: 'Exp',
         shiftLabel: 'π',
         alphaLabel: 'e',
-        onPress: () => onInsert('×10^'),
+        onPress: () => onInsert('×pow(10,□)'),
         onShift: () => onInsert('π'),
         onAlpha: () => onInsert('e'),
       },
@@ -549,7 +585,7 @@ export const ScientificKeypad: React.FC<ScientificKeypadProps> = ({
   ];
 
   const renderSubLabels = (k: SciKeyDef) => (
-    <div className="flex items-center justify-between gap-1 px-0.5 text-[10px] leading-none font-semibold tracking-tight mb-0.5 h-3.5 select-none">
+    <div className="sifi-sub flex items-center justify-between gap-1 px-0.5 text-[9.5px] sm:text-[10px] leading-none font-semibold tracking-tight mb-0.5 h-3.5 select-none">
       <span
         className={`truncate transition-opacity ${
           shiftActive && k.onShift
@@ -583,29 +619,29 @@ export const ScientificKeypad: React.FC<ScientificKeypadProps> = ({
     const isAlphaHighlighted = alphaActive && !!k.onAlpha;
     const isSecondHighlighted = secondActive && !!k.onSecond;
 
-    // Light mode: matches uploaded screenshot (crisp dark anodized keycaps on white chassis)
-    // Dark mode: opposite with attractive sculpted Pearl-Titanium & Cool-Platinum 3D keycaps
+    // Light mode: matches uploaded CalcES screenshot (sleek dark anodized keycaps on crisp light chassis)
+    // Dark mode: opposite chassis with sculpted Pearl-Titanium & Cool-Platinum 3D keycaps
     let colorClass = isOperatorKey(k.id)
-      ? 'bg-[#1B1F29] text-white border border-[#2E3444] border-b-[2.5px] border-b-[#0D1016] hover:bg-[#252B38] keycap-dark dark:bg-gradient-to-b dark:from-[#E8ECFA] dark:to-[#CBD3EE] dark:text-[#1E1B4B] dark:border-[#EEF2FF] dark:border-b-[3px] dark:border-b-[#7985B2] dark:hover:from-[#F2F4FE] dark:hover:to-[#D8DFF6] dark:keycap-light'
-      : 'bg-[#1B1F29] text-white border border-[#2E3444] border-b-[2.5px] border-b-[#0D1016] hover:bg-[#252B38] keycap-dark dark:bg-gradient-to-b dark:from-[#E2E8F0] dark:to-[#C4D0E2] dark:text-slate-900 dark:border-[#F1F5F9] dark:border-b-[2.5px] dark:border-b-[#7A8BA3] dark:hover:from-[#ECF1F8] dark:hover:to-[#CFD9E8] dark:keycap-light';
+      ? 'bg-gradient-to-b from-[#232836] to-[#171B25] text-white border border-[#32394B] border-b-[2.5px] border-b-[#0B0E14] hover:brightness-110 keycap-dark dark:from-[#EBEEFC] dark:to-[#CBD3EE] dark:text-[#1E1B4B] dark:border-[#F5F7FF] dark:border-b-[3px] dark:border-b-[#7985B2] dark:hover:brightness-105 dark:keycap-light'
+      : 'bg-gradient-to-b from-[#202532] to-[#161A23] text-white border border-[#313849] border-b-[2.5px] border-b-[#0B0E14] hover:brightness-110 keycap-dark dark:from-[#E5EBF3] dark:to-[#C6D2E3] dark:text-slate-900 dark:border-[#F4F7FB] dark:border-b-[2.5px] dark:border-b-[#7A8BA3] dark:hover:brightness-105 dark:keycap-light';
 
     if (k.variant === 'num') {
       colorClass =
-        'bg-[#242936] text-white border border-[#373E50] border-b-[3px] border-b-[#11141B] hover:bg-[#2E3546] keycap-dark dark:bg-gradient-to-b dark:from-white dark:via-[#F1F5F9] dark:to-[#DCE4F0] dark:text-slate-950 dark:border-white/90 dark:border-b-[3px] dark:border-b-[#8A9BB3] dark:hover:from-white dark:hover:to-[#E8EFF8] dark:keycap-light';
+        'bg-gradient-to-b from-[#2C3343] to-[#202532] text-white border border-[#3F485E] border-b-[3px] border-b-[#0E1118] hover:brightness-110 keycap-dark dark:from-white dark:via-[#F3F6FA] dark:to-[#DCE4F0] dark:text-slate-950 dark:border-white/95 dark:border-b-[3px] dark:border-b-[#8A9BB3] dark:hover:brightness-105 dark:keycap-light';
     } else if (k.variant === 'accent') {
       colorClass =
-        'bg-gradient-to-b from-[#F49D4E] to-[#EA8C3A] text-slate-950 border border-[#d67a2e] border-b-[3px] border-b-[#b8631d] hover:brightness-105 keycap-dark dark:from-[#FDBA74] dark:to-[#EA580C] dark:border-[#FED7AA] dark:border-b-[#9A3412] dark:keycap-light';
+        'bg-gradient-to-b from-[#F5A358] to-[#E6852E] text-slate-950 border border-[#F7B679] border-b-[3px] border-b-[#B05E17] hover:brightness-105 keycap-dark dark:from-[#FDBA74] dark:to-[#EA580C] dark:border-[#FED7AA] dark:border-b-[#9A3412] dark:keycap-light';
     } else if (k.variant === 'equals') {
       colorClass =
-        'bg-gradient-to-b from-[#6F63F6] to-[#5648EB] text-white border border-[#847AF8] border-b-[3px] border-b-[#3C30B8] hover:brightness-110 keycap-dark dark:from-[#818CF8] dark:to-[#4F46E5] dark:border-[#A5B4FC] dark:border-b-[#312E81] dark:keycap-light';
+        'bg-gradient-to-b from-[#796EF9] to-[#5648EB] text-white border border-[#968DFB] border-b-[3px] border-b-[#3A2EB5] hover:brightness-110 keycap-dark dark:from-[#818CF8] dark:to-[#4F46E5] dark:border-[#A5B4FC] dark:border-b-[#312E81] dark:keycap-light';
     }
 
     const modifierRing = isShiftHighlighted
-      ? 'ring-2 ring-amber-400/80'
+      ? 'ring-2 ring-amber-400/85'
       : isAlphaHighlighted
-        ? 'ring-2 ring-indigo-400/80'
+        ? 'ring-2 ring-indigo-400/85'
         : isSecondHighlighted
-          ? 'ring-2 ring-cyan-400/80'
+          ? 'ring-2 ring-cyan-400/85'
           : '';
 
     return (
@@ -614,11 +650,15 @@ export const ScientificKeypad: React.FC<ScientificKeypadProps> = ({
         <button
           type="button"
           onClick={() => handleKeyPress(k)}
-          className={`w-full ${tall ? 'h-9 sm:h-11' : 'h-7 sm:h-9'} rounded-lg font-mono ${
+          className={`w-full ${tall ? 'h-9 sm:h-11 sifi-key-tall' : 'h-7 sm:h-9 sifi-key-std'} rounded-[9px] font-mono ${
             k.variant === 'num' || k.variant === 'equals' ? 'text-base sm:text-lg font-bold' : 'text-[11px] sm:text-xs font-semibold'
           } flex items-center justify-center cursor-pointer select-none ${colorClass} ${modifierRing}`}
         >
-          {k.id === 'del' ? <Delete className="w-4 h-4" /> : labelText}
+          {k.id === 'del'
+            ? <Delete className="w-4 h-4" />
+            : !secondActive && k.primaryNode
+              ? k.primaryNode
+              : labelText}
         </button>
       </div>
     );
@@ -632,7 +672,7 @@ export const ScientificKeypad: React.FC<ScientificKeypadProps> = ({
           <button
             type="button"
             onClick={onToggleShift}
-            className={`h-9 rounded-lg text-xs font-bold tracking-wide border border-b-[2.5px] transition-all cursor-pointer ${
+            className={`h-8 sm:h-9 sifi-key-ctrl rounded-[9px] text-xs font-bold tracking-wide border border-b-[2.5px] transition-all cursor-pointer ${
               shiftActive
                 ? 'bg-gradient-to-b from-[#FDE047] to-[#F4C430] text-slate-950 border-amber-300 border-b-[#b58c0c] ring-2 ring-amber-300/80 shadow-md'
                 : 'bg-gradient-to-b from-[#F7CA3E] to-[#E5B01F] text-slate-950 border-[#FAD961] border-b-[#ad820a] hover:brightness-105 keycap-dark dark:from-[#FDE047] dark:to-[#F59E0B] dark:border-[#FEF08A] dark:border-b-[#B45309] dark:keycap-light'
@@ -647,7 +687,7 @@ export const ScientificKeypad: React.FC<ScientificKeypadProps> = ({
           <button
             type="button"
             onClick={onToggleAlpha}
-            className={`h-9 rounded-lg text-xs font-bold tracking-wide border border-b-[2.5px] transition-all cursor-pointer ${
+            className={`h-8 sm:h-9 sifi-key-ctrl rounded-[9px] text-xs font-bold tracking-wide border border-b-[2.5px] transition-all cursor-pointer ${
               alphaActive
                 ? 'bg-gradient-to-b from-[#9D8DF8] to-[#7A6AF0] text-white border-indigo-300 border-b-[#5b4bc4] ring-2 ring-indigo-300/80 shadow-md'
                 : 'bg-gradient-to-b from-[#8A7BF5] to-[#715FE8] text-white border-[#A598FA] border-b-[#4F3EC4] hover:brightness-105 keycap-dark dark:from-[#A78BFA] dark:to-[#7C3AED] dark:border-[#C4B5FD] dark:border-b-[#4C1D95] dark:keycap-light'
@@ -658,15 +698,25 @@ export const ScientificKeypad: React.FC<ScientificKeypadProps> = ({
           {renderKeyCap(sciRowTopLeft[1])}
         </div>
 
-        {/* Sculpted Chamfered 4-way Directional Pad (Light: dark charcoal; Dark: brushed platinum-silver) */}
+        {/* Sculpted Chamfered 4-way Directional Pad with Subtle Radial Geometry */}
         <div className="col-span-2 flex items-center justify-center px-0.5">
-          <div className="w-full h-full min-h-[70px] sm:min-h-[80px] rounded-[20px] bg-gradient-to-b from-[#252A36] to-[#171B24] dark:from-[#EDF2F7] dark:to-[#CBD5E1] border border-[#343B4C] dark:border-slate-300 grid grid-cols-3 grid-rows-3 p-1 shadow-md">
+          <div className="sifi-dpad relative w-full h-full min-h-[72px] sm:min-h-[82px] rounded-[22px] bg-gradient-to-b from-[#2A303E] to-[#171B24] dark:from-[#F1F5F9] dark:to-[#CBD5E1] border border-[#3C4458] dark:border-slate-300 border-b-[3px] border-b-[#0B0E14] dark:border-b-[#8A9BB3] grid grid-cols-3 grid-rows-3 p-1 shadow-md overflow-hidden">
+            {/* Subtle diagonal facet lines */}
+            <svg
+              viewBox="0 0 100 100"
+              preserveAspectRatio="none"
+              className="pointer-events-none absolute inset-0 w-full h-full opacity-20 text-slate-400 dark:text-slate-600"
+              aria-hidden="true"
+            >
+              <line x1="12" y1="12" x2="88" y2="88" stroke="currentColor" strokeWidth="1" />
+              <line x1="88" y1="12" x2="12" y2="88" stroke="currentColor" strokeWidth="1" />
+            </svg>
             <div />
             <button
               type="button"
               aria-label="Cursor up"
               onClick={() => onMoveCursor('up')}
-              className="flex items-center justify-center rounded-t-lg hover:bg-white/10 dark:hover:bg-black/10 text-slate-100 dark:text-slate-900 cursor-pointer active:scale-90 transition-transform"
+              className="relative z-10 flex items-center justify-center rounded-t-xl hover:bg-white/10 dark:hover:bg-black/10 text-slate-100 dark:text-slate-900 cursor-pointer active:scale-90 transition-transform"
             >
               <ChevronUp className="w-3.5 h-3.5" />
             </button>
@@ -675,7 +725,7 @@ export const ScientificKeypad: React.FC<ScientificKeypadProps> = ({
               type="button"
               aria-label="Cursor left"
               onClick={() => onMoveCursor('left')}
-              className="flex items-center justify-center rounded-l-lg hover:bg-white/10 dark:hover:bg-black/10 text-slate-100 dark:text-slate-900 cursor-pointer active:scale-90 transition-transform"
+              className="relative z-10 flex items-center justify-center rounded-l-xl hover:bg-white/10 dark:hover:bg-black/10 text-slate-100 dark:text-slate-900 cursor-pointer active:scale-90 transition-transform"
             >
               <ChevronLeft className="w-3.5 h-3.5" />
             </button>
@@ -683,7 +733,7 @@ export const ScientificKeypad: React.FC<ScientificKeypadProps> = ({
               type="button"
               aria-label="Execute"
               onClick={onEvaluate}
-              className="flex items-center justify-center rounded-full bg-[#101319] dark:bg-[#1E2536] border border-[#3C4559] dark:border-slate-500 hover:bg-indigo-600 hover:border-indigo-400 text-[10px] font-bold text-white cursor-pointer shadow-xs transition-colors"
+              className="relative z-10 flex items-center justify-center rounded-full bg-gradient-to-b from-[#1A1F2B] to-[#0D1016] dark:from-[#262F44] dark:to-[#131826] border border-[#444E66] dark:border-slate-500 hover:from-indigo-600 hover:to-indigo-700 hover:border-indigo-400 text-[10px] font-bold text-white cursor-pointer shadow-sm transition-colors"
             >
               OK
             </button>
@@ -691,7 +741,7 @@ export const ScientificKeypad: React.FC<ScientificKeypadProps> = ({
               type="button"
               aria-label="Cursor right"
               onClick={() => onMoveCursor('right')}
-              className="flex items-center justify-center rounded-r-lg hover:bg-white/10 dark:hover:bg-black/10 text-slate-100 dark:text-slate-900 cursor-pointer active:scale-90 transition-transform"
+              className="relative z-10 flex items-center justify-center rounded-r-xl hover:bg-white/10 dark:hover:bg-black/10 text-slate-100 dark:text-slate-900 cursor-pointer active:scale-90 transition-transform"
             >
               <ChevronRight className="w-3.5 h-3.5" />
             </button>
@@ -700,7 +750,7 @@ export const ScientificKeypad: React.FC<ScientificKeypadProps> = ({
               type="button"
               aria-label="Cursor down"
               onClick={() => onMoveCursor('down')}
-              className="flex items-center justify-center rounded-b-lg hover:bg-white/10 dark:hover:bg-black/10 text-slate-100 dark:text-slate-900 cursor-pointer active:scale-90 transition-transform"
+              className="relative z-10 flex items-center justify-center rounded-b-xl hover:bg-white/10 dark:hover:bg-black/10 text-slate-100 dark:text-slate-900 cursor-pointer active:scale-90 transition-transform"
             >
               <ChevronDown className="w-3.5 h-3.5" />
             </button>
@@ -712,7 +762,7 @@ export const ScientificKeypad: React.FC<ScientificKeypadProps> = ({
           <button
             type="button"
             onClick={() => onNavigateModule('cas')}
-            className="h-8 rounded-lg text-xs font-bold tracking-wide bg-[#1B1F29] text-white border border-[#2E3444] border-b-[2.5px] border-b-[#0D1016] hover:bg-[#252B38] keycap-dark dark:bg-gradient-to-b dark:from-[#E2E8F0] dark:to-[#C4D0E2] dark:text-slate-900 dark:border-[#F1F5F9] dark:border-b-[#7A8BA3] dark:hover:from-[#ECF1F8] dark:hover:to-[#CFD9E8] dark:keycap-light cursor-pointer"
+            className="h-8 sm:h-9 sifi-key-ctrl rounded-[9px] text-xs font-bold tracking-wide bg-gradient-to-b from-[#202532] to-[#161A23] text-white border border-[#313849] border-b-[2.5px] border-b-[#0B0E14] hover:brightness-110 keycap-dark dark:from-[#E5EBF3] dark:to-[#C6D2E3] dark:text-slate-900 dark:border-[#F4F7FB] dark:border-b-[#7A8BA3] dark:hover:brightness-105 dark:keycap-light cursor-pointer"
           >
             MODE
           </button>
@@ -724,10 +774,10 @@ export const ScientificKeypad: React.FC<ScientificKeypadProps> = ({
             type="button"
             onClick={onToggleSecond}
             title="Switch to 2nd Page (CAS, Algebra, Matrix & Categories)"
-            className={`h-8 rounded-lg text-xs font-bold italic border border-b-[2.5px] transition-all cursor-pointer ${
+            className={`h-8 sm:h-9 sifi-key-ctrl rounded-[9px] text-xs font-bold italic border border-b-[2.5px] transition-all cursor-pointer ${
               secondActive
                 ? 'bg-cyan-600 text-white border-cyan-400 border-b-cyan-800 ring-2 ring-cyan-300/80'
-                : 'bg-[#1B1F29] text-white border-[#2E3444] border-b-[#0D1016] hover:bg-cyan-700 keycap-dark dark:bg-gradient-to-b dark:from-[#E0F2FE] dark:to-[#BAE6FD] dark:text-slate-900 dark:border-white dark:border-b-[#0284C7] dark:hover:from-[#F0F9FF] dark:hover:to-[#D0ECFD] dark:keycap-light'
+                : 'bg-gradient-to-b from-[#202532] to-[#161A23] text-white border-[#313849] border-b-[#0B0E14] hover:bg-cyan-700 keycap-dark dark:from-[#E0F2FE] dark:to-[#BAE6FD] dark:text-slate-900 dark:border-white dark:border-b-[#0284C7] dark:hover:brightness-105 dark:keycap-light'
             }`}
           >
             2nd

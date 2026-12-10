@@ -563,23 +563,12 @@ export const AboutModule: React.FC<{ language: LanguageCode }> = ({ language }) 
   return (
     <div className="space-y-4 max-w-3xl">
       <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#161920] p-6 flex flex-col sm:flex-row items-start sm:items-center gap-5">
-        {/* Original Vector Brand Icon */}
-        <svg viewBox="0 0 80 80" className="w-20 h-20 rounded-2xl shrink-0 shadow-lg" aria-label="SIFI CALCULATOR Icon">
-          <defs>
-            <linearGradient id="sifiGrad" x1="0" y1="0" x2="1" y2="1">
-              <stop offset="0%" stopColor="#1E293B" />
-              <stop offset="100%" stopColor="#0F172A" />
-            </linearGradient>
-            <linearGradient id="sifiAccent" x1="0" y1="0" x2="1" y2="1">
-              <stop offset="0%" stopColor="#818CF8" />
-              <stop offset="100%" stopColor="#38BDF8" />
-            </linearGradient>
-          </defs>
-          <rect width="80" height="80" rx="18" fill="url(#sifiGrad)" />
-          <rect x="8" y="8" width="64" height="64" rx="13" fill="none" stroke="rgba(148,163,184,0.22)" strokeWidth="1.5" />
-          <path d="M22 24 H54 L36 41 L54 57 H22" fill="none" stroke="url(#sifiAccent)" strokeWidth="5.5" strokeLinecap="round" strokeLinejoin="round" />
-          <circle cx="57" cy="24" r="3.5" fill="#F4C430" />
-        </svg>
+        <img
+          src="./favicon.png"
+          alt="S-Calculator Icon"
+          referrerPolicy="no-referrer"
+          className="w-20 h-20 rounded-2xl shrink-0 shadow-lg object-cover"
+        />
 
         <div className="space-y-1">
           <h2 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-white">{t.appName}</h2>
@@ -628,7 +617,7 @@ export const AboutModule: React.FC<{ language: LanguageCode }> = ({ language }) 
             type="url"
             value={repoUrl}
             onChange={(e) => handleRepoChange(e.target.value)}
-            placeholder="https://github.com/username/sifi-calculator"
+            placeholder="https://github.com/username/s-calculator"
             className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-[#0D0F13] font-mono text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500"
           />
         </div>
@@ -637,7 +626,7 @@ export const AboutModule: React.FC<{ language: LanguageCode }> = ({ language }) 
           <a
             href={
               isValidGithubUrl
-                ? `${cleanRepoUrl}/releases/latest/download/SIFI-CALCULATOR-android.apk`
+                ? `${cleanRepoUrl}/releases/latest/download/S-Calculator-android.apk`
                 : '#releases'
             }
             target={isValidGithubUrl ? '_blank' : undefined}
@@ -651,14 +640,14 @@ export const AboutModule: React.FC<{ language: LanguageCode }> = ({ language }) 
             <Smartphone className="w-5 h-5 shrink-0" />
             <div className="min-w-0">
               <div className="text-xs font-bold truncate">Android APK</div>
-              <div className="text-[11px] opacity-80 truncate">SIFI-CALCULATOR-android.apk</div>
+              <div className="text-[11px] opacity-80 truncate">S-Calculator-android.apk</div>
             </div>
           </a>
 
           <a
             href={
               isValidGithubUrl
-                ? `${cleanRepoUrl}/releases/latest/download/SIFI-CALCULATOR-Setup-win-x64.exe`
+                ? `${cleanRepoUrl}/releases/latest/download/S-Calculator-Setup-win-x64.exe`
                 : '#releases'
             }
             target={isValidGithubUrl ? '_blank' : undefined}
@@ -679,7 +668,7 @@ export const AboutModule: React.FC<{ language: LanguageCode }> = ({ language }) 
           <a
             href={
               isValidGithubUrl
-                ? `${cleanRepoUrl}/releases/latest/download/SIFI-CALCULATOR-Portable-win-x64.exe`
+                ? `${cleanRepoUrl}/releases/latest/download/S-Calculator-Portable-win-x64.exe`
                 : '#releases'
             }
             target={isValidGithubUrl ? '_blank' : undefined}

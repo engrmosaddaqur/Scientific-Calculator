@@ -15,6 +15,16 @@ import { all, create } from 'mathjs';
 
 const math = create(all);
 
+const parseNumOr = (s: string, fallback: number): number => {
+  const n = parseFloat(s);
+  return Number.isNaN(n) ? fallback : n;
+};
+
+const parseIntOr = (s: string, fallback: number): number => {
+  const n = parseInt(s, 10);
+  return Number.isNaN(n) ? fallback : n;
+};
+
 export const StatisticsModule: React.FC = () => {
   const [subTab, setSubTab] = useState<'single' | 'regression' | 'dist'>('single');
   const [rows, setRows] = useState<{ value: string; freq: string }[]>([
@@ -46,9 +56,9 @@ export const StatisticsModule: React.FC = () => {
 
   const stats = useMemo(() => {
     const parsed = rows
-      .map((r) => ({ value: parseFloat(r.value), freq: parseFloat(r.freq) || 1 }))
+      .map((r) => ({ value: parseFloat(r.value), freq: parseNumOr(r.freq, 1) }))
       .filter((r) => !Number.isNaN(r.value));
-    return computeStatistics(parsed, parseFloat(percentileInput) || 90);
+    return computeStatistics(parsed, parseNumOr(percentileInput, 90));
   }, [rows, percentileInput]);
 
   const regression = useMemo(() => {
@@ -61,12 +71,12 @@ export const StatisticsModule: React.FC = () => {
   const distRes = useMemo(() => {
     try {
       if (distType === 'normal') {
-        return { ok: true, data: normalDist(parseFloat(normX) || 0, parseFloat(normMu) || 0, parseFloat(normSigma) || 1) };
+        return { ok: true, data: normalDist(parseNumOr(normX, 0), parseNumOr(normMu, 0), parseNumOr(normSigma, 1)) };
       }
       if (distType === 'binomial') {
-        return { ok: true, data: binomialDist(parseInt(binK, 10) || 0, parseInt(binN, 10) || 1, parseFloat(binP) || 0.5) };
+        return { ok: true, data: binomialDist(parseIntOr(binK, 0), parseIntOr(binN, 1), parseNumOr(binP, 0.5)) };
       }
-      return { ok: true, data: poissonDist(parseInt(poisK, 10) || 0, parseFloat(poisLam) || 1) };
+      return { ok: true, data: poissonDist(parseIntOr(poisK, 0), parseNumOr(poisLam, 1)) };
     } catch (err) {
       return { ok: false, error: err instanceof Error ? err.message : 'Invalid distribution parameters' };
     }
@@ -398,7 +408,7 @@ export const NumericalModule: React.FC = () => {
   const [diffH, setDiffH] = useState('0.001');
 
   const rootRes = useMemo(
-    () => runRootFindingMethod(method, expr, parseFloat(x0) || 0, parseFloat(x1) || 1, parseFloat(tol) || 1e-7),
+    () => runRootFindingMethod(method, expr, parseNumOr(x0, 0), parseNumOr(x1, 1), parseNumOr(tol, 1e-7)),
     [method, expr, x0, x1, tol]
   );
 
@@ -406,7 +416,7 @@ export const NumericalModule: React.FC = () => {
     try {
       return {
         ok: true,
-        ...numericalIntegrateRules(intExpr, parseFloat(intA) || 0, parseFloat(intB) || 1, parseInt(intN, 10) || 12),
+        ...numericalIntegrateRules(intExpr, parseNumOr(intA, 0), parseNumOr(intB, 1), parseIntOr(intN, 12)),
       };
     } catch (err) {
       return { ok: false, error: err instanceof Error ? err.message : 'Error' };
@@ -416,8 +426,8 @@ export const NumericalModule: React.FC = () => {
   const diffNum = useMemo(() => {
     try {
       const c = math.compile(preprocessExpression(expr));
-      const x = parseFloat(x0) || 1;
-      const h = parseFloat(diffH) || 0.001;
+      const x = parseNumOr(x0, 1);
+      const h = parseNumOr(diffH, 0.001);
       const fx = Number(c.evaluate({ x, pi: Math.PI, e: Math.E }));
       const fph = Number(c.evaluate({ x: x + h, pi: Math.PI, e: Math.E }));
       const fmh = Number(c.evaluate({ x: x - h, pi: Math.PI, e: Math.E }));
@@ -439,7 +449,7 @@ export const NumericalModule: React.FC = () => {
         .filter((arr) => arr.length === 2 && !Number.isNaN(arr[0]) && !Number.isNaN(arr[1]))
         .map(([x, y]) => ({ x, y }));
       if (pts.length < 2) return null;
-      return lagrangeInterpolation(pts, parseFloat(interpX) || 0);
+      return lagrangeInterpolation(pts, parseNumOr(interpX, 0));
     } catch {
       return null;
     }

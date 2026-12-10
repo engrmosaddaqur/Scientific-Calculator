@@ -76,7 +76,7 @@ export interface Translations {
 
 export const TRANSLATIONS: Record<LanguageCode, Translations> = {
   en: {
-    appName: 'SIFI CALCULATOR',
+    appName: 'S-Calculator',
     subtitle: 'Scientific · CAS · Graphing · Converter',
     developer: 'Developed by Mosaddaq',
     version: 'Version 1.0',
@@ -166,7 +166,7 @@ export const TRANSLATIONS: Record<LanguageCode, Translations> = {
     },
   },
   bn: {
-    appName: 'সিফি ক্যালকুলেটর',
+    appName: 'এস-ক্যালকুলেটর',
     subtitle: 'সায়েন্টিফিক · সিএএস · গ্রাফিং · কনভার্টার',
     developer: 'নির্মাতা: মোসাদ্দাক',
     version: 'সংস্করণ ১.০',

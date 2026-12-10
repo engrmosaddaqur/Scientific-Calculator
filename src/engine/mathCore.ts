@@ -1,5 +1,6 @@
 import { all, create } from 'mathjs';
 import { AngleMode, NumberFormatMode, VariableMap } from '../types/calculator';
+import { SLOT_CHAR, toPlainMathExpression } from './mathTemplates';
 
 const math = create(all, {
   number: 'number',
@@ -189,7 +190,7 @@ function fromRadians(rad: number, angleMode: AngleMode): number {
 
 // Convert user-friendly scientific expression syntax to valid mathjs expression
 export function preprocessExpression(raw: string): string {
-  let s = raw.trim();
+  let s = toPlainMathExpression(raw.trim());
   if (!s) return '';
 
   // Replace display symbols (handle multi-char tokens like ³√ before single-char ³)
@@ -217,8 +218,10 @@ export function preprocessExpression(raw: string): string {
     .replace(/\)%/g, ')/100')
     .replace(/×10\^/g, '*10^')
     .replace(/(\d+(?:\.\d+)?)[eE]([+-]?\d+)(?![a-zA-Z0-9_(])/g, '$1*10^($2)')
-    .replace(/ln\(/gi, 'ln_fn(')
-    .replace(/log\(/gi, 'log10(')
+    .replace(/(?<![a-zA-Z])log\(/gi, 'log10(')
+    .replace(/(?<![a-zA-Z])ln\(/gi, 'log(')
+    .replace(/(?<![a-zA-Z])Pol\(/g, 'pol(')
+    .replace(/(?<![a-zA-Z])Rec\(/g, 'rec(')
     .replace(/Sin⁻¹\(/gi, 'asin(')
     .replace(/Cos⁻¹\(/gi, 'acos(')
     .replace(/Tan⁻¹\(/gi, 'atan(')
@@ -226,26 +229,26 @@ export function preprocessExpression(raw: string): string {
     .replace(/Sinh⁻¹\(/gi, 'asinh(')
     .replace(/Cosh⁻¹\(/gi, 'acosh(')
     .replace(/Tanh⁻¹\(/gi, 'atanh(')
-    .replace(/\bSin\(/g, 'sin(')
-    .replace(/\bCos\(/g, 'cos(')
-    .replace(/\bTan\(/g, 'tan(')
-    .replace(/\bCot\(/g, 'cot(')
-    .replace(/\bSec\(/g, 'sec(')
-    .replace(/\bCsc\(/g, 'csc(')
-    .replace(/\bSinh\(/g, 'sinh(')
-    .replace(/\bCosh\(/g, 'cosh(')
-    .replace(/\bTanh\(/g, 'tanh(');
+    .replace(/(?<![a-zA-Z])Sin\(/g, 'sin(')
+    .replace(/(?<![a-zA-Z])Cos\(/g, 'cos(')
+    .replace(/(?<![a-zA-Z])Tan\(/g, 'tan(')
+    .replace(/(?<![a-zA-Z])Cot\(/g, 'cot(')
+    .replace(/(?<![a-zA-Z])Sec\(/g, 'sec(')
+    .replace(/(?<![a-zA-Z])Csc\(/g, 'csc(')
+    .replace(/(?<![a-zA-Z])Sinh\(/g, 'sinh(')
+    .replace(/(?<![a-zA-Z])Cosh\(/g, 'cosh(')
+    .replace(/(?<![a-zA-Z])Tanh\(/g, 'tanh(');
 
   // Convert nPr / nCr infix syntax like 5P2 or 5C2
   s = s.replace(/(\d+(?:\.\d+)?|\([^)]+\))\s*P\s*(?=\d|\()(\d+(?:\.\d+)?|\([^)]+\))/g, 'nPr($1,$2)');
   s = s.replace(/(\d+(?:\.\d+)?|\([^)]+\))\s*C\s*(?=\d|\()(\d+(?:\.\d+)?|\([^)]+\))/g, 'nCr($1,$2)');
 
   // Implicit multiplication rules:
-  // 1) number followed by ( or letter
-  s = s.replace(/(\d)\s*(?=\()/g, '$1*');
-  s = s.replace(/(\d)\s*(?=[a-zA-Z_])/g, '$1*');
-  // 2) ) followed by ( or number or letter
-  s = s.replace(/\)\s*(?=\()/g, ')*');
+  // 1) standalone number followed by (, [, or letter (never split identifiers like log10)
+  s = s.replace(/(?<![a-zA-Z0-9_])(\d+(?:\.\d+)?)\s*(?=(\(|\[))/g, '$1*');
+  s = s.replace(/(?<![a-zA-Z0-9_])(\d+(?:\.\d+)?)\s*(?=[a-zA-Z_])/g, '$1*');
+  // 2) ) followed by (, [, number, or letter
+  s = s.replace(/\)\s*(?=(\(|\[))/g, ')*');
   s = s.replace(/\)\s*(?=[0-9a-zA-Z_])/g, ')*');
   // 3) pi or Ans followed by ( or number
   s = s.replace(/\b(pi|Ans|PreAns)\s*(?=[0-9(])/g, '$1*');
@@ -520,11 +523,21 @@ function evaluateSpecialInline(
       args.push(cur.trim());
       if (args.length >= 3) {
         const body = args[0];
-        const vName = args.length === 4 ? args[1] : 'x';
-        const aVal = Number(evaluateScalar(args.length === 4 ? args[2] : args[1], angleMode, variables, ans, preAns));
-        const bVal = args.length === 4
-          ? Number(evaluateScalar(args[3], angleMode, variables, ans, preAns))
-          : Number(evaluateScalar(args[2], angleMode, variables, ans, preAns));
+        let vName = 'x';
+        let aVal = 0;
+        let bVal = 0;
+        if (args.length === 4) {
+          vName = args[1] || 'x';
+          aVal = Number(evaluateScalar(args[2], angleMode, variables, ans, preAns));
+          bVal = Number(evaluateScalar(args[3], angleMode, variables, ans, preAns));
+        } else if (/^[a-zA-Z]$/.test(args[1])) {
+          vName = args[1];
+          aVal = Number(evaluateScalar(args[2], angleMode, variables, ans, preAns));
+          bVal = aVal;
+        } else {
+          aVal = Number(evaluateScalar(args[1], angleMode, variables, ans, preAns));
+          bVal = Number(evaluateScalar(args[2], angleMode, variables, ans, preAns));
+        }
         const val = compute(body, vName, aVal, bVal);
         out = out.slice(0, idx) + `(${val})` + out.slice(endIdx + 1);
       } else {
@@ -618,16 +631,21 @@ export function evaluateExpression(
   if (!trimmed) {
     return { ok: true, display: '0', rawNumber: 0 };
   }
+  if (trimmed.includes(SLOT_CHAR)) {
+    return { ok: false, display: '', error: 'Fill empty input box □' };
+  }
 
   try {
+    const plainExpr = toPlainMathExpression(trimmed);
+
     // Check for balanced parentheses
     let bal = 0;
-    for (const ch of trimmed) {
+    for (const ch of plainExpr) {
       if (ch === '(') bal++;
       if (ch === ')') bal--;
       if (bal < 0) return { ok: false, display: '', error: 'Syntax Error: Unmatched )' };
     }
-    let balancedExpr = trimmed;
+    let balancedExpr = plainExpr;
     if (bal > 0) balancedExpr += ')'.repeat(bal);
 
     const macroExpanded = evaluateSpecialInline(

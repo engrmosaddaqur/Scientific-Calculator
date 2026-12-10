@@ -67,18 +67,31 @@ jobs:
           rm -rf android
           npx cap add android
           npx cap sync android
+          for pair in "mipmap-mdpi:48" "mipmap-hdpi:72" "mipmap-xhdpi:96" "mipmap-xxhdpi:144" "mipmap-xxxhdpi:192"; do
+            dir="${pair%%:*}"
+            sz="${pair##*:}"
+            mkdir -p "android/app/src/main/res/${dir}"
+            if command -v convert >/dev/null 2>&1; then
+              convert electron/icon.png -resize "${sz}x${sz}" "android/app/src/main/res/${dir}/ic_launcher.png"
+              cp "android/app/src/main/res/${dir}/ic_launcher.png" "android/app/src/main/res/${dir}/ic_launcher_round.png"
+            else
+              cp electron/icon.png "android/app/src/main/res/${dir}/ic_launcher.png"
+              cp electron/icon.png "android/app/src/main/res/${dir}/ic_launcher_round.png"
+            fi
+          done
+          rm -rf android/app/src/main/res/mipmap-anydpi-v26
           cd android
           chmod +x gradlew
           ./gradlew assembleDebug --no-daemon
           mkdir -p ../release-apk
-          cp app/build/outputs/apk/debug/app-debug.apk ../release-apk/SIFI-CALCULATOR-android.apk
+          cp app/build/outputs/apk/debug/app-debug.apk ../release-apk/S-Calculator-android.apk
           ls -lh ../release-apk
 
       - name: Upload Android APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: SIFI-CALCULATOR-Android-APK
-          path: release-apk/SIFI-CALCULATOR-android.apk
+          name: S-Calculator-Android-APK
+          path: release-apk/S-Calculator-android.apk
           if-no-files-found: error
 
   build-windows-exe:
@@ -110,10 +123,10 @@ jobs:
       - name: Upload Windows EXE artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: SIFI-CALCULATOR-Windows-EXE
+          name: S-Calculator-Windows-EXE
           path: |
-            release-win/SIFI-CALCULATOR-Setup-win-x64.exe
-            release-win/SIFI-CALCULATOR-Portable-win-x64.exe
+            release-win/S-Calculator-Setup-win-x64.exe
+            release-win/S-Calculator-Portable-win-x64.exe
           if-no-files-found: error
 
   publish-release:
@@ -126,13 +139,13 @@ jobs:
       - name: Download Android APK artifact
         uses: actions/download-artifact@v4
         with:
-          name: SIFI-CALCULATOR-Android-APK
+          name: S-Calculator-Android-APK
           path: release-assets
 
       - name: Download Windows EXE artifacts
         uses: actions/download-artifact@v4
         with:
-          name: SIFI-CALCULATOR-Windows-EXE
+          name: S-Calculator-Windows-EXE
           path: release-assets
 
       - name: Verify downloaded release assets
@@ -158,12 +171,12 @@ jobs:
           token: ${{ secrets.GITHUB_TOKEN }}
           tag_name: ${{ steps.meta.outputs.tag }}
           target_commitish: ${{ github.sha }}
-          name: SIFI CALCULATOR ${{ steps.meta.outputs.tag }}
+          name: S-Calculator ${{ steps.meta.outputs.tag }}
           make_latest: true
           overwrite_files: true
           generate_release_notes: true
           fail_on_unmatched_files: true
           files: |
-            release-assets/SIFI-CALCULATOR-android.apk
-            release-assets/SIFI-CALCULATOR-Setup-win-x64.exe
-            release-assets/SIFI-CALCULATOR-Portable-win-x64.exe
+            release-assets/S-Calculator-android.apk
+            release-assets/S-Calculator-Setup-win-x64.exe
+            release-assets/S-Calculator-Portable-win-x64.exe
