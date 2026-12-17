@@ -5,6 +5,7 @@
   "electronVersion": "33.2.1",
   "asar": true,
   "compression": "maximum",
+  "npmRebuild": false,
   "electronLanguages": ["en-US"],
   "directories": {
     "output": "release-win"

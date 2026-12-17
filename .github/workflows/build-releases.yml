@@ -41,7 +41,9 @@ jobs:
           java-version: '17'
 
       - name: Configure Android SDK
+        shell: bash
         run: |
+          set -euo pipefail
           SDK_DIR="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
           echo "ANDROID_HOME=${SDK_DIR}" >> "$GITHUB_ENV"
           echo "ANDROID_SDK_ROOT=${SDK_DIR}" >> "$GITHUB_ENV"
@@ -49,42 +51,54 @@ jobs:
           SDKMANAGER=$(command -v sdkmanager || find "${SDK_DIR}/cmdline-tools" -name sdkmanager -type f 2>/dev/null | head -n 1 || true)
           if [ -n "$SDKMANAGER" ]; then
             echo "$(dirname "$SDKMANAGER")" >> "$GITHUB_PATH"
+            set +o pipefail
             yes | "$SDKMANAGER" --sdk_root="${SDK_DIR}" --licenses >/dev/null 2>&1 || true
-            if [ ! -d "${SDK_DIR}/platforms/android-34" ] || [ ! -d "${SDK_DIR}/build-tools/34.0.0" ]; then
-              "$SDKMANAGER" --sdk_root="${SDK_DIR}" "platforms;android-34" "build-tools;34.0.0"
-            fi
+            set -o pipefail
+            "$SDKMANAGER" --sdk_root="${SDK_DIR}" --install "platform-tools" "platforms;android-34" "build-tools;34.0.0"
           fi
+          mkdir -p "${SDK_DIR}/platforms" "${SDK_DIR}/build-tools"
           ls -la "${SDK_DIR}/platforms" "${SDK_DIR}/build-tools"
 
       - name: Install dependencies & build web bundle
+        shell: bash
         run: |
-          npm install --legacy-peer-deps
+          set -euo pipefail
+          npm install --legacy-peer-deps --no-audit --no-fund
           npx vite build --base=./
 
       - name: Initialize Capacitor Android & build APK
+        shell: bash
         run: |
-          npm install --save @capacitor/core@6.2.0 @capacitor/cli@6.2.0 @capacitor/android@6.2.0 --legacy-peer-deps
+          set -euo pipefail
+          npm install --no-save @capacitor/core@6.2.0 @capacitor/cli@6.2.0 @capacitor/android@6.2.0 --legacy-peer-deps --no-audit --no-fund
           rm -rf android
           npx cap add android
           npx cap sync android
           for pair in "mipmap-mdpi:48" "mipmap-hdpi:72" "mipmap-xhdpi:96" "mipmap-xxhdpi:144" "mipmap-xxxhdpi:192"; do
             dir="${pair%%:*}"
             sz="${pair##*:}"
-            mkdir -p "android/app/src/main/res/${dir}"
-            if command -v convert >/dev/null 2>&1; then
-              convert electron/icon.png -resize "${sz}x${sz}" "android/app/src/main/res/${dir}/ic_launcher.png"
-              cp "android/app/src/main/res/${dir}/ic_launcher.png" "android/app/src/main/res/${dir}/ic_launcher_round.png"
+            dest="android/app/src/main/res/${dir}"
+            mkdir -p "${dest}"
+            if python3 -c "from PIL import Image" 2>/dev/null; then
+              python3 -c "from PIL import Image; img=Image.open('electron/icon.png').convert('RGBA').resize((${sz},${sz}), Image.Resampling.LANCZOS); img.save('${dest}/ic_launcher.png'); img.save('${dest}/ic_launcher_round.png')"
+            elif command -v magick >/dev/null 2>&1; then
+              magick electron/icon.png -resize "${sz}x${sz}" "${dest}/ic_launcher.png"
+              cp "${dest}/ic_launcher.png" "${dest}/ic_launcher_round.png"
+            elif command -v convert >/dev/null 2>&1; then
+              convert electron/icon.png -resize "${sz}x${sz}" "${dest}/ic_launcher.png"
+              cp "${dest}/ic_launcher.png" "${dest}/ic_launcher_round.png"
             else
-              cp electron/icon.png "android/app/src/main/res/${dir}/ic_launcher.png"
-              cp electron/icon.png "android/app/src/main/res/${dir}/ic_launcher_round.png"
+              cp electron/icon.png "${dest}/ic_launcher.png"
+              cp electron/icon.png "${dest}/ic_launcher_round.png"
             fi
           done
           rm -rf android/app/src/main/res/mipmap-anydpi-v26
           cd android
           chmod +x gradlew
-          ./gradlew assembleDebug --no-daemon
+          ./gradlew assembleDebug --no-daemon --stacktrace
           mkdir -p ../release-apk
           cp app/build/outputs/apk/debug/app-debug.apk ../release-apk/S-Calculator-android.apk
+          test -s ../release-apk/S-Calculator-android.apk
           ls -lh ../release-apk
 
       - name: Upload Android APK artifact
@@ -92,6 +106,7 @@ jobs:
         with:
           name: S-Calculator-Android-APK
           path: release-apk/S-Calculator-android.apk
+          retention-days: 30
           if-no-files-found: error
 
   build-windows-exe:
@@ -108,16 +123,27 @@ jobs:
         with:
           node-version: '22'
 
-      - name: Install dependencies & build web bundle
+      - name: Enable Windows Developer Mode for winCodeSign extraction
+        shell: pwsh
         run: |
-          npm install --legacy-peer-deps
+          New-Item -Path "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\AppModelUnlock" -Force | Out-Null
+          New-ItemProperty -Path "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\AppModelUnlock" -Name "AllowDevelopmentWithoutDevLicense" -Value 1 -PropertyType DWORD -Force | Out-Null
+
+      - name: Install dependencies & build web bundle
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm install --legacy-peer-deps --no-audit --no-fund
           npx vite build --base=./
 
       - name: Package Windows Setup & Portable EXE
         shell: bash
         run: |
-          npm install --save-dev electron@33.2.1 electron-builder@25.1.8 --legacy-peer-deps
+          set -euo pipefail
+          npm install --save-dev electron@33.2.1 electron-builder@25.1.8 --legacy-peer-deps --no-audit --no-fund
           npx electron-builder --config electron-builder.json --win --publish never
+          test -s release-win/S-Calculator-Setup-win-x64.exe
+          test -s release-win/S-Calculator-Portable-win-x64.exe
           ls -lh release-win
 
       - name: Upload Windows EXE artifacts
@@ -127,6 +153,7 @@ jobs:
           path: |
             release-win/S-Calculator-Setup-win-x64.exe
             release-win/S-Calculator-Portable-win-x64.exe
+          retention-days: 30
           if-no-files-found: error
 
   publish-release:
@@ -149,10 +176,17 @@ jobs:
           path: release-assets
 
       - name: Verify downloaded release assets
-        run: ls -lh release-assets
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -s release-assets/S-Calculator-android.apk
+          test -s release-assets/S-Calculator-Setup-win-x64.exe
+          test -s release-assets/S-Calculator-Portable-win-x64.exe
+          ls -lh release-assets
 
       - name: Determine release tag
         id: meta
+        shell: bash
         env:
           INPUT_TAG: ${{ inputs.release_tag }}
         run: |
@@ -163,6 +197,7 @@ jobs:
           else
             TAG="v1.0.0"
           fi
+          TAG="$(echo "${TAG}" | tr -d '[:space:]')"
           echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
 
       - name: Create or update GitHub Release
@@ -172,7 +207,12 @@ jobs:
           tag_name: ${{ steps.meta.outputs.tag }}
           target_commitish: ${{ github.sha }}
           name: S-Calculator ${{ steps.meta.outputs.tag }}
-          make_latest: true
+          body: |
+            ## S-Calculator ${{ steps.meta.outputs.tag }}
+            - **Android APK**: `S-Calculator-android.apk`
+            - **Windows Installer**: `S-Calculator-Setup-win-x64.exe`
+            - **Windows Portable**: `S-Calculator-Portable-win-x64.exe`
+          make_latest: 'true'
           overwrite_files: true
           generate_release_notes: true
           fail_on_unmatched_files: true
