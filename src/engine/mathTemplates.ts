@@ -632,3 +632,26 @@ export function toPlainMathExpression(expr: string): string {
   }
   return out;
 }
+
+// Jump to next or previous empty placeholder slot `□` (wrapping around)
+export function findNextEmptySlot(
+  expr: string,
+  cursorPos: number,
+  dir: 'next' | 'prev' = 'next'
+): number | null {
+  const slots: number[] = [];
+  for (let i = 0; i < expr.length; i++) {
+    if (expr[i] === SLOT_CHAR) slots.push(i);
+  }
+  if (slots.length === 0) return null;
+
+  if (dir === 'next') {
+    const after = slots.find((idx) => idx > cursorPos);
+    return after !== undefined ? after : slots[0];
+  }
+  for (let i = slots.length - 1; i >= 0; i--) {
+    if (slots[i] < cursorPos) return slots[i];
+  }
+  return slots[slots.length - 1];
+}
+

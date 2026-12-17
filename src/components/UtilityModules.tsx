@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Check, Copy, Pin, Plus, Search, Trash2 } from 'lucide-react';
+import { Check, Copy, Pin, Plus, Search, Trash2, X } from 'lucide-react';
 import { MATH_CONSTANTS } from '../engine/constantsData';
 import {
   AngleMode,
@@ -57,8 +57,18 @@ export const ConstantsModule: React.FC<{
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Search π, Planck, Avogadro..."
-            className="w-full pl-9 pr-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#161920] text-xs"
+            className="w-full pl-9 pr-8 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#161920] text-xs"
           />
+          {query && (
+            <button
+              type="button"
+              onClick={() => setQuery('')}
+              aria-label="Clear search"
+              className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 cursor-pointer"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          )}
         </div>
       </div>
 
@@ -202,6 +212,7 @@ export const HistoryModule: React.FC<{
   onClearAll: () => void;
 }> = ({ history, language, onReuse, onTogglePin, onDelete, onClearAll }) => {
   const [search, setSearch] = useState('');
+  const [copiedId, setCopiedId] = useState<string | null>(null);
   const t = TRANSLATIONS[language];
 
   const sorted = useMemo(() => {
@@ -229,8 +240,18 @@ export const HistoryModule: React.FC<{
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder={t.common.search}
-              className="pl-8 pr-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#161920] text-xs"
+              className="pl-8 pr-7 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#161920] text-xs"
             />
+            {search && (
+              <button
+                type="button"
+                onClick={() => setSearch('')}
+                aria-label="Clear search"
+                className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 cursor-pointer"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            )}
           </div>
           {history.length > 0 && (
             <button
@@ -286,11 +307,15 @@ export const HistoryModule: React.FC<{
                 </button>
                 <button
                   type="button"
-                  onClick={() => navigator.clipboard?.writeText(item.result)}
+                  onClick={() => {
+                    navigator.clipboard?.writeText(item.result);
+                    setCopiedId(item.id);
+                    setTimeout(() => setCopiedId(null), 1200);
+                  }}
                   title={t.common.copy}
                   className="p-2 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-500 hover:text-slate-900 dark:hover:text-white cursor-pointer"
                 >
-                  <Copy className="w-3.5 h-3.5" />
+                  {copiedId === item.id ? <Check className="w-3.5 h-3.5 text-emerald-500" /> : <Copy className="w-3.5 h-3.5" />}
                 </button>
                 <button
                   type="button"

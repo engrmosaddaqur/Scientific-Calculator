@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronLeft, ChevronRight, Delete, Search, X } from 'lucide-react';
 import { CasOperation } from '../engine/casEngine';
 import { ModuleId } from '../types/calculator';
@@ -131,6 +131,30 @@ export const SecondPageKeypad: React.FC<SecondPageKeypadProps> = ({
 }) => {
   const [searchText, setSearchText] = useState('');
   const [activeCategory, setActiveCategory] = useState<string | null>(null);
+  const popoverRef = useRef<HTMLDivElement | null>(null);
+
+  const isPopoverOpen = Boolean(activeCategory || searchText.trim().length > 0);
+
+  useEffect(() => {
+    if (!isPopoverOpen) return;
+    const onPointerDown = (e: PointerEvent) => {
+      if (popoverRef.current && !popoverRef.current.contains(e.target as Node)) {
+        setActiveCategory(null);
+      }
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setActiveCategory(null);
+        setSearchText('');
+      }
+    };
+    window.addEventListener('pointerdown', onPointerDown);
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      window.removeEventListener('pointerdown', onPointerDown);
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [isPopoverOpen]);
 
   const filteredCatalog = useMemo(() => {
     const q = searchText.trim().toLowerCase();
@@ -281,8 +305,15 @@ export const SecondPageKeypad: React.FC<SecondPageKeypadProps> = ({
       )}
       <button
         type="button"
+        title={[
+          k.primary,
+          k.shiftLabel ? `SHIFT: ${k.shiftLabel}` : null,
+          k.alphaLabel ? `ALPHA: ${k.alphaLabel}` : null,
+        ]
+          .filter(Boolean)
+          .join(' · ')}
         onClick={() => handleKey(k)}
-        className={`w-full ${tall ? 'h-9 sm:h-10 sifi-key-tall' : 'h-8 sm:h-9 sifi-key-std'} rounded-[9px] px-1 font-mono text-[11px] sm:text-xs font-semibold leading-tight flex items-center justify-center text-center cursor-pointer select-none border border-b-[2.5px] ${
+        className={`w-full ${tall ? 'h-9 sm:h-10 sifi-key-tall' : 'h-8 sm:h-9 sifi-key-std'} rounded-[9px] px-1 font-mono text-[11px] sm:text-xs font-semibold leading-tight flex items-center justify-center text-center cursor-pointer select-none border border-b-[2.5px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${
           k.variant === 'cat'
             ? 'bg-gradient-to-b from-[#2C3343] to-[#202532] text-white border-[#3F485E] border-b-[#0E1118] hover:brightness-110 keycap-dark dark:from-white dark:via-[#F3F6FA] dark:to-[#DCE4F0] dark:text-slate-950 dark:border-white/95 dark:border-b-[#8A9BB3] dark:hover:brightness-105 dark:keycap-light'
             : 'bg-gradient-to-b from-[#202532] to-[#161A23] text-white border-[#313849] border-b-[#0B0E14] hover:brightness-110 keycap-dark dark:from-[#E5EBF3] dark:to-[#C6D2E3] dark:text-slate-900 dark:border-[#F4F7FB] dark:border-b-[#7A8BA3] dark:hover:brightness-105 dark:keycap-light'
@@ -296,8 +327,11 @@ export const SecondPageKeypad: React.FC<SecondPageKeypadProps> = ({
   return (
     <div className="relative flex flex-col gap-1.5 select-none">
       {/* Inline Category / Search Drawer Popover */}
-      {(activeCategory || searchText.trim().length > 0) && (
-        <div className="absolute inset-x-0 bottom-0 z-30 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#191D26] shadow-2xl p-3 max-h-[250px] flex flex-col gap-2">
+      {isPopoverOpen && (
+        <div
+          ref={popoverRef}
+          className="absolute inset-x-0 bottom-0 z-30 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#191D26] shadow-2xl p-3 max-h-[250px] flex flex-col gap-2"
+        >
           <div className="flex items-center justify-between gap-2">
             <span className="text-xs font-bold uppercase tracking-wider text-indigo-500">
               {searchText.trim() ? `Search: "${searchText}"` : activeCategory}
@@ -427,8 +461,19 @@ export const SecondPageKeypad: React.FC<SecondPageKeypadProps> = ({
             value={searchText}
             onChange={(e) => setSearchText(e.target.value)}
             placeholder="Search functions..."
-            className="w-full h-9 sifi-key-tall rounded-[9px] border border-[#313849] dark:border-slate-300 bg-[#1B1F29] dark:bg-gradient-to-b dark:from-white dark:to-[#E2E8F0] pl-8 pr-2 text-xs font-mono text-white dark:text-slate-900 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+            aria-label="Search functions"
+            className="w-full h-9 sifi-key-tall rounded-[9px] border border-[#313849] dark:border-slate-300 bg-[#1B1F29] dark:bg-gradient-to-b dark:from-white dark:to-[#E2E8F0] pl-8 pr-7 text-xs font-mono text-white dark:text-slate-900 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-indigo-500"
           />
+          {searchText && (
+            <button
+              type="button"
+              onClick={() => setSearchText('')}
+              aria-label="Clear function search"
+              className="absolute right-2 p-0.5 rounded text-slate-400 hover:text-slate-200 dark:hover:text-slate-700 cursor-pointer"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          )}
         </div>
         <button
           type="button"

@@ -15,7 +15,7 @@ interface ScientificKeypadProps {
   onInsert: (
     token: string,
     cursorOffsetBack?: number,
-    options?: { wrapPrecedingOperand?: boolean }
+    options?: { wrapPrecedingOperand?: boolean; noContinue?: boolean }
   ) => void;
   onBackspace: () => void;
   onClear: () => void;
@@ -27,6 +27,7 @@ interface ScientificKeypadProps {
   onToggleDMS: () => void;
   onMemoryAdd: () => void;
   onMemorySub: () => void;
+  onMemoryClear?: () => void;
   onStoTrigger: () => void;
   onRclTrigger: () => void;
   onCopyResult: () => void;
@@ -71,6 +72,7 @@ export const ScientificKeypad: React.FC<ScientificKeypadProps> = ({
   onToggleDMS,
   onMemoryAdd,
   onMemorySub,
+  onMemoryClear,
   onStoTrigger,
   onRclTrigger,
   onCopyResult,
@@ -80,31 +82,31 @@ export const ScientificKeypad: React.FC<ScientificKeypadProps> = ({
   onFactorInteger,
 }) => {
   if (standardOnly) {
-    const stdKeys: { label: string; variant?: 'num' | 'accent' | 'equals' | 'default'; action: () => void }[] = [
-      { label: 'MC', action: () => onMemorySub() },
-      { label: 'MR', action: () => onRclTrigger() },
-      { label: 'M+', action: () => onMemoryAdd() },
-      { label: 'AC', variant: 'accent', action: onAllClear },
-      { label: '(', action: () => onInsert('(□)') },
-      { label: ')', action: () => onInsert(')') },
-      { label: '%', action: () => onInsert('%') },
-      { label: '÷', action: () => onInsert('÷') },
-      { label: '7', variant: 'num', action: () => onInsert('7') },
-      { label: '8', variant: 'num', action: () => onInsert('8') },
-      { label: '9', variant: 'num', action: () => onInsert('9') },
-      { label: '×', action: () => onInsert('×') },
-      { label: '4', variant: 'num', action: () => onInsert('4') },
-      { label: '5', variant: 'num', action: () => onInsert('5') },
-      { label: '6', variant: 'num', action: () => onInsert('6') },
-      { label: '−', action: () => onInsert('-') },
-      { label: '1', variant: 'num', action: () => onInsert('1') },
-      { label: '2', variant: 'num', action: () => onInsert('2') },
-      { label: '3', variant: 'num', action: () => onInsert('3') },
-      { label: '+', action: () => onInsert('+') },
-      { label: '0', variant: 'num', action: () => onInsert('0') },
-      { label: '.', variant: 'num', action: () => onInsert('.') },
-      { label: '⌫', variant: 'accent', action: onBackspace },
-      { label: '=', variant: 'equals', action: onEvaluate },
+    const stdKeys: { label: string; title: string; variant?: 'num' | 'accent' | 'equals' | 'default'; action: () => void }[] = [
+      { label: 'MC', title: 'Clear Memory (M = 0)', action: () => (onMemoryClear ? onMemoryClear() : onMemorySub()) },
+      { label: 'MR', title: 'Recall Variable / Memory', action: () => onRclTrigger() },
+      { label: 'M+', title: 'Add to Memory (M+)', action: () => onMemoryAdd() },
+      { label: 'AC', title: 'All Clear (Esc)', variant: 'accent', action: onAllClear },
+      { label: '(', title: 'Parentheses (□)', action: () => onInsert('(□)') },
+      { label: ')', title: 'Close / Step Past Parenthesis', action: () => onInsert(')') },
+      { label: '%', title: 'Percent', action: () => onInsert('%') },
+      { label: '÷', title: 'Divide', action: () => onInsert('÷') },
+      { label: '7', title: '7', variant: 'num', action: () => onInsert('7') },
+      { label: '8', title: '8', variant: 'num', action: () => onInsert('8') },
+      { label: '9', title: '9', variant: 'num', action: () => onInsert('9') },
+      { label: '×', title: 'Multiply', action: () => onInsert('×') },
+      { label: '4', title: '4', variant: 'num', action: () => onInsert('4') },
+      { label: '5', title: '5', variant: 'num', action: () => onInsert('5') },
+      { label: '6', title: '6', variant: 'num', action: () => onInsert('6') },
+      { label: '−', title: 'Subtract', action: () => onInsert('-') },
+      { label: '1', title: '1', variant: 'num', action: () => onInsert('1') },
+      { label: '2', title: '2', variant: 'num', action: () => onInsert('2') },
+      { label: '3', title: '3', variant: 'num', action: () => onInsert('3') },
+      { label: '+', title: 'Add', action: () => onInsert('+') },
+      { label: '0', title: '0', variant: 'num', action: () => onInsert('0') },
+      { label: '.', title: 'Decimal point', variant: 'num', action: () => onInsert('.') },
+      { label: '⌫', title: 'Backspace (DEL)', variant: 'accent', action: onBackspace },
+      { label: '=', title: 'Calculate (Enter)', variant: 'equals', action: onEvaluate },
     ];
 
     return (
@@ -113,8 +115,9 @@ export const ScientificKeypad: React.FC<ScientificKeypadProps> = ({
           <button
             key={k.label}
             type="button"
+            title={k.title}
             onClick={k.action}
-            className={`min-h-[54px] rounded-xl font-mono text-lg font-bold border-b-[3px] cursor-pointer ${
+            className={`min-h-[54px] rounded-xl font-mono text-lg font-bold border-b-[3px] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${
               k.variant === 'accent'
                 ? 'bg-gradient-to-b from-[#F5A052] to-[#E9862E] text-slate-950 border border-[#d67a2e] border-b-[#b86722] keycap-dark dark:keycap-light'
                 : k.variant === 'equals'
@@ -283,7 +286,7 @@ export const ScientificKeypad: React.FC<ScientificKeypadProps> = ({
         primary: '(−)',
         shiftLabel: '∠',
         alphaLabel: 'a',
-        onPress: () => onInsert('-'),
+        onPress: () => onInsert('-', undefined, { noContinue: true }),
         onShift: () => onInsert('pol(□,□)'),
         onAlpha: () => onInsert('a'),
       },
@@ -644,15 +647,24 @@ export const ScientificKeypad: React.FC<ScientificKeypadProps> = ({
           ? 'ring-2 ring-cyan-400/85'
           : '';
 
+    const tooltipParts = [
+      labelText,
+      k.shiftLabel ? `SHIFT: ${k.shiftLabel}` : null,
+      k.alphaLabel ? `ALPHA: ${k.alphaLabel}` : null,
+      k.secondLabel ? `2nd: ${k.secondLabel}` : null,
+    ].filter(Boolean);
+
     return (
       <div key={k.id} className="flex flex-col">
         {renderSubLabels(k)}
         <button
           type="button"
+          title={tooltipParts.join(' · ')}
+          aria-label={tooltipParts.join(', ')}
           onClick={() => handleKeyPress(k)}
           className={`w-full ${tall ? 'h-9 sm:h-11 sifi-key-tall' : 'h-7 sm:h-9 sifi-key-std'} rounded-[9px] font-mono ${
             k.variant === 'num' || k.variant === 'equals' ? 'text-base sm:text-lg font-bold' : 'text-[11px] sm:text-xs font-semibold'
-          } flex items-center justify-center cursor-pointer select-none ${colorClass} ${modifierRing}`}
+          } flex items-center justify-center cursor-pointer select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${colorClass} ${modifierRing}`}
         >
           {k.id === 'del'
             ? <Delete className="w-4 h-4" />

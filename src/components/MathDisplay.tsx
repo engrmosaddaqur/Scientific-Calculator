@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { Check, Clipboard, Copy, History, MoreVertical, Trash2 } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import { Check, Clipboard, Copy, History, MoreVertical, Redo2, Trash2, Undo2 } from 'lucide-react';
 import {
   AngleMode,
   DisplaySkin,
@@ -34,11 +34,27 @@ interface MathDisplayProps {
   precision: number;
   displaySkin: DisplaySkin;
   recentHistory: HistoryEntry[];
+  canUndo: boolean;
+  canRedo: boolean;
+  toastMessage?: string | null;
+  onUndo: () => void;
+  onRedo: () => void;
   onReuseExpression: (expr: string) => void;
   onPasteExpression: (text: string) => void;
   onClearAll: () => void;
   onToggleFraction: () => void;
   onToggleDms: () => void;
+  onClearShift?: () => void;
+  onClearAlpha?: () => void;
+  onClearHyp?: () => void;
+  onClearVarPicker?: () => void;
+  onRecallMemory?: () => void;
+  onCycleAngle?: () => void;
+  onOpenHistory?: () => void;
+  onResultCopied?: (text: string) => void;
+  ansValue?: number;
+  preAnsValue?: number;
+  onInsertToken?: (token: string) => void;
 }
 
 type RenderScale = 'normal' | 'compact' | 'mini';
@@ -91,14 +107,51 @@ export const MathDisplay: React.FC<MathDisplayProps> = ({
   precision,
   displaySkin,
   recentHistory,
+  canUndo,
+  canRedo,
+  toastMessage,
+  onUndo,
+  onRedo,
   onReuseExpression,
   onPasteExpression,
   onClearAll,
   onToggleFraction,
   onToggleDms,
+  onClearShift,
+  onClearAlpha,
+  onClearHyp,
+  onClearVarPicker,
+  onRecallMemory,
+  onCycleAngle,
+  onOpenHistory,
+  onResultCopied,
+  ansValue = 0,
+  preAnsValue = 0,
+  onInsertToken,
 }) => {
   const [menuOpen, setMenuOpen] = useState(false);
   const [copiedFlag, setCopiedFlag] = useState(false);
+  const menuRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!menuOpen) return;
+    const onPointerDown = (e: PointerEvent) => {
+      if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
+        setMenuOpen(false);
+      }
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setMenuOpen(false);
+      }
+    };
+    window.addEventListener('pointerdown', onPointerDown);
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      window.removeEventListener('pointerdown', onPointerDown);
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [menuOpen]);
 
   const activeResult = submittedResult || evalResult;
 
@@ -526,9 +579,11 @@ export const MathDisplay: React.FC<MathDisplayProps> = ({
   };
 
   const handleCopy = async (text: string) => {
+    if (!text) return;
     try {
       await navigator.clipboard.writeText(text);
       setCopiedFlag(true);
+      onResultCopied?.(text);
       setTimeout(() => setCopiedFlag(false), 1500);
     } catch {
       // Clipboard fallback ignored
@@ -570,32 +625,115 @@ export const MathDisplay: React.FC<MathDisplayProps> = ({
       {/* Calibrated Instrument Status Ribbon */}
       <div className="flex items-center justify-between px-1.5 text-[10px] sm:text-[11px] font-mono tracking-wider text-slate-500 dark:text-slate-400 select-none shrink-0">
         <div className="flex items-center gap-2 overflow-x-auto whitespace-nowrap">
-          <span className={shiftActive ? 'text-amber-600 dark:text-[#F4C430] font-bold' : 'text-slate-400 dark:text-slate-600'}>S</span>
-          <span className={alphaActive ? 'text-indigo-600 dark:text-[#A5B4FC] font-bold' : 'text-slate-400 dark:text-slate-600'}>A</span>
+          <button
+            type="button"
+            onClick={shiftActive ? onClearShift : undefined}
+            title={shiftActive ? 'Click to cancel SHIFT' : 'SHIFT modifier'}
+            className={`${shiftActive ? 'text-amber-600 dark:text-[#F4C430] font-bold cursor-pointer hover:underline' : 'text-slate-400 dark:text-slate-600 cursor-default'}`}
+          >
+            S
+          </button>
+          <button
+            type="button"
+            onClick={alphaActive ? onClearAlpha : undefined}
+            title={alphaActive ? 'Click to cancel ALPHA' : 'ALPHA modifier'}
+            className={`${alphaActive ? 'text-indigo-600 dark:text-[#A5B4FC] font-bold cursor-pointer hover:underline' : 'text-slate-400 dark:text-slate-600 cursor-default'}`}
+          >
+            A
+          </button>
           <span className={secondActive ? 'text-cyan-600 dark:text-cyan-400 font-bold' : 'text-slate-400 dark:text-slate-600'}>2ND</span>
-          <span className={hypActive ? 'text-emerald-600 dark:text-emerald-400 font-bold' : 'text-slate-400 dark:text-slate-600'}>HYP</span>
-          <span className={stoMode ? 'text-amber-600 font-bold' : 'text-slate-400 dark:text-slate-600'}>STO</span>
-          <span className={rclMode ? 'text-indigo-600 font-bold' : 'text-slate-400 dark:text-slate-600'}>RCL</span>
-          {Math.abs(memoryValue) > 1e-12 && <span className="text-sky-600 dark:text-sky-400 font-bold">M</span>}
+          <button
+            type="button"
+            onClick={hypActive ? onClearHyp : undefined}
+            title={hypActive ? 'Click to cancel HYP' : 'Hyperbolic trig mode'}
+            className={`${hypActive ? 'text-emerald-600 dark:text-emerald-400 font-bold cursor-pointer hover:underline' : 'text-slate-400 dark:text-slate-600 cursor-default'}`}
+          >
+            HYP
+          </button>
+          <button
+            type="button"
+            onClick={stoMode ? onClearVarPicker : undefined}
+            title={stoMode ? 'Click to cancel STO' : 'Store variable mode'}
+            className={`${stoMode ? 'text-amber-600 font-bold cursor-pointer hover:underline' : 'text-slate-400 dark:text-slate-600 cursor-default'}`}
+          >
+            STO
+          </button>
+          <button
+            type="button"
+            onClick={rclMode ? onClearVarPicker : undefined}
+            title={rclMode ? 'Click to cancel RCL' : 'Recall variable mode'}
+            className={`${rclMode ? 'text-indigo-600 font-bold cursor-pointer hover:underline' : 'text-slate-400 dark:text-slate-600 cursor-default'}`}
+          >
+            RCL
+          </button>
+          {Math.abs(memoryValue) > 1e-12 && (
+            <button
+              type="button"
+              onClick={onRecallMemory}
+              title={`Memory M = ${Number(memoryValue.toPrecision(8))} (click to insert m)`}
+              className="text-sky-600 dark:text-sky-400 font-bold cursor-pointer hover:underline"
+            >
+              M
+            </button>
+          )}
         </div>
         <div className="flex items-center gap-2 shrink-0 text-slate-600 dark:text-slate-300">
           <span>{numberFormat}-{precision}</span>
           <span>MATH</span>
-          <span>{showFractionMode ? 'FRAC' : 'DECI'}</span>
-          <span className="font-bold text-slate-900 dark:text-white">{angleMode}</span>
+          <button
+            type="button"
+            onClick={onToggleFraction}
+            title="Toggle Fraction / Decimal display (S⇄D)"
+            className="cursor-pointer hover:text-indigo-600 dark:hover:text-indigo-300"
+          >
+            {showFractionMode ? 'FRAC' : 'DECI'}
+          </button>
+          <button
+            type="button"
+            onClick={onCycleAngle}
+            title="Click to cycle DEG / RAD / GRAD"
+            className="font-bold text-slate-900 dark:text-white cursor-pointer hover:text-indigo-600 dark:hover:text-indigo-300"
+          >
+            {angleMode}
+          </button>
         </div>
       </div>
 
       {/* Outer Bezel + Recessed LCD Glass (strict min-h-0 & overflow-hidden) */}
       <div className="flex-1 min-h-[60px] sm:min-h-[76px] min-w-0 flex flex-col overflow-hidden rounded-2xl p-[3px] sm:p-[4px] bg-gradient-to-b from-[#0E1118] to-[#080A0F] dark:from-[#2A3244] dark:to-[#1C2230] border border-[#1E2533] dark:border-[#3B465C] shadow-lg">
         <div className={`relative flex-1 min-h-0 overflow-hidden flex flex-col justify-between rounded-[12px] border p-2 sm:p-3 lcd-bezel transition-colors ${skinClasses}`}>
-          {/* 3-dot quick actions */}
-          <div className="absolute top-1.5 right-1.5 z-10">
+          {/* Transient Action Feedback Toast (auto-clears, zero permanent clutter) */}
+          {toastMessage && (
+            <div className="pointer-events-none absolute bottom-2 left-2 z-20 px-2 py-0.5 rounded-md bg-slate-900/85 dark:bg-emerald-500/90 text-white dark:text-slate-950 font-mono text-[10px] font-bold shadow-sm">
+              {toastMessage}
+            </div>
+          )}
+
+          {/* Quick Undo & 3-dot Menu */}
+          <div ref={menuRef} className="absolute top-1.5 right-1.5 z-10 flex items-center gap-0.5">
+            {canUndo && (
+              <button
+                type="button"
+                onClick={onUndo}
+                title="Undo last edit (Ctrl+Z)"
+                aria-label="Undo last edit"
+                className={`min-h-[30px] min-w-[30px] flex items-center justify-center rounded-lg transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${
+                  displaySkin === 'oled-dark'
+                    ? 'hover:bg-white/10 text-slate-300'
+                    : displaySkin === 'paper-light'
+                      ? 'hover:bg-black/10 text-slate-700'
+                      : 'hover:bg-black/10 dark:hover:bg-white/10 text-slate-700 dark:text-emerald-100'
+                }`}
+              >
+                <Undo2 className="w-3.5 h-3.5" />
+              </button>
+            )}
             <button
               type="button"
               onClick={() => setMenuOpen((v) => !v)}
               aria-label="Display options"
-              className={`min-h-[32px] min-w-[32px] flex items-center justify-center rounded-lg transition-colors cursor-pointer ${
+              title="Copy, Paste, Undo & Quick History"
+              className={`min-h-[30px] min-w-[30px] flex items-center justify-center rounded-lg transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${
                 displaySkin === 'oled-dark'
                   ? 'hover:bg-white/10 text-slate-300'
                   : displaySkin === 'paper-light'
@@ -607,19 +745,23 @@ export const MathDisplay: React.FC<MathDisplayProps> = ({
             </button>
 
             {menuOpen && (
-              <div className="absolute right-0 mt-1 w-48 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-2xl py-1 text-xs text-slate-700 dark:text-slate-200 z-30">
+              <div className="absolute right-0 top-8 w-52 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-2xl py-1 text-xs text-slate-700 dark:text-slate-200 z-30 max-h-[260px] overflow-y-auto sifi-scroll">
                 <button
                   type="button"
                   onClick={() => handleCopy(displayOutputText || '0')}
-                  className="w-full px-3 py-2 flex items-center gap-2 hover:bg-slate-100 dark:hover:bg-slate-800 text-left cursor-pointer"
+                  className="w-full px-3 py-1.5 flex items-center justify-between hover:bg-slate-100 dark:hover:bg-slate-800 text-left cursor-pointer"
                 >
-                  {copiedFlag ? <Check className="w-3.5 h-3.5 text-emerald-500" /> : <Copy className="w-3.5 h-3.5" />}
-                  <span>Copy Result</span>
+                  <span className="flex items-center gap-2">
+                    {copiedFlag ? <Check className="w-3.5 h-3.5 text-emerald-500" /> : <Copy className="w-3.5 h-3.5" />}
+                    <span>Copy Result</span>
+                  </span>
+                  <span className="text-[10px] text-slate-400 font-mono">Ctrl+C</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => handleCopy(expression)}
-                  className="w-full px-3 py-2 flex items-center gap-2 hover:bg-slate-100 dark:hover:bg-slate-800 text-left cursor-pointer"
+                  disabled={!expression}
+                  className="w-full px-3 py-1.5 flex items-center gap-2 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-40 text-left cursor-pointer"
                 >
                   <Copy className="w-3.5 h-3.5" />
                   <span>Copy Expression</span>
@@ -627,23 +769,107 @@ export const MathDisplay: React.FC<MathDisplayProps> = ({
                 <button
                   type="button"
                   onClick={handlePaste}
-                  className="w-full px-3 py-2 flex items-center gap-2 hover:bg-slate-100 dark:hover:bg-slate-800 text-left cursor-pointer"
+                  className="w-full px-3 py-1.5 flex items-center justify-between hover:bg-slate-100 dark:hover:bg-slate-800 text-left cursor-pointer"
                 >
-                  <Clipboard className="w-3.5 h-3.5" />
-                  <span>Paste</span>
+                  <span className="flex items-center gap-2">
+                    <Clipboard className="w-3.5 h-3.5" />
+                    <span>Paste</span>
+                  </span>
+                  <span className="text-[10px] text-slate-400 font-mono">Ctrl+V</span>
                 </button>
-                {recentHistory.length > 0 && (
+                <div className="my-1 border-t border-slate-100 dark:border-slate-800 flex">
                   <button
                     type="button"
+                    disabled={!canUndo}
                     onClick={() => {
-                      onReuseExpression(recentHistory[0].expression);
+                      onUndo();
                       setMenuOpen(false);
                     }}
-                    className="w-full px-3 py-2 flex items-center gap-2 hover:bg-slate-100 dark:hover:bg-slate-800 text-left cursor-pointer"
+                    className="flex-1 px-3 py-1.5 flex items-center gap-1.5 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-40 text-left cursor-pointer"
                   >
-                    <History className="w-3.5 h-3.5 text-indigo-500" />
-                    <span className="truncate">Recall Last</span>
+                    <Undo2 className="w-3.5 h-3.5" />
+                    <span>Undo</span>
                   </button>
+                  <button
+                    type="button"
+                    disabled={!canRedo}
+                    onClick={() => {
+                      onRedo();
+                      setMenuOpen(false);
+                    }}
+                    className="flex-1 px-3 py-1.5 flex items-center gap-1.5 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-40 text-left cursor-pointer border-l border-slate-100 dark:border-slate-800"
+                  >
+                    <Redo2 className="w-3.5 h-3.5" />
+                    <span>Redo</span>
+                  </button>
+                </div>
+                {onInsertToken && (
+                  <div className="my-1 border-t border-slate-100 dark:border-slate-800 pt-1">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onInsertToken('Ans');
+                        setMenuOpen(false);
+                      }}
+                      className="w-full px-3 py-1.5 flex items-center justify-between gap-2 hover:bg-slate-100 dark:hover:bg-slate-800 text-left cursor-pointer"
+                    >
+                      <span className="font-semibold text-indigo-600 dark:text-indigo-400">Use Ans</span>
+                      <span className="font-mono text-[10px] text-slate-500 truncate max-w-[96px]">
+                        ={Number(ansValue.toPrecision(6))}
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onInsertToken('PreAns');
+                        setMenuOpen(false);
+                      }}
+                      className="w-full px-3 py-1.5 flex items-center justify-between gap-2 hover:bg-slate-100 dark:hover:bg-slate-800 text-left cursor-pointer"
+                    >
+                      <span className="font-semibold text-amber-600 dark:text-amber-400">Use PreAns</span>
+                      <span className="font-mono text-[10px] text-slate-500 truncate max-w-[96px]">
+                        ={Number(preAnsValue.toPrecision(6))}
+                      </span>
+                    </button>
+                  </div>
+                )}
+                {recentHistory.length > 0 && (
+                  <div className="border-t border-slate-100 dark:border-slate-800 pt-1">
+                    <div className="px-3 py-0.5 flex items-center justify-between text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                      <span>Recent</span>
+                      {onOpenHistory && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setMenuOpen(false);
+                            onOpenHistory();
+                          }}
+                          className="text-indigo-500 hover:underline cursor-pointer normal-case"
+                        >
+                          View all
+                        </button>
+                      )}
+                    </div>
+                    {recentHistory.slice(0, 4).map((item) => (
+                      <button
+                        key={item.id}
+                        type="button"
+                        onClick={() => {
+                          onReuseExpression(item.expression);
+                          setMenuOpen(false);
+                        }}
+                        className="w-full px-3 py-1.5 flex items-center justify-between gap-2 hover:bg-slate-100 dark:hover:bg-slate-800 text-left cursor-pointer"
+                      >
+                        <span className="flex items-center gap-1.5 min-w-0">
+                          <History className="w-3 h-3 text-indigo-500 shrink-0" />
+                          <span className="truncate font-mono text-[11px]">{item.expression}</span>
+                        </span>
+                        <span className="font-mono text-[10px] font-bold text-emerald-600 dark:text-emerald-400 shrink-0">
+                          ={item.result}
+                        </span>
+                      </button>
+                    ))}
+                  </div>
                 )}
                 <button
                   type="button"
@@ -651,7 +877,7 @@ export const MathDisplay: React.FC<MathDisplayProps> = ({
                     onClearAll();
                     setMenuOpen(false);
                   }}
-                  className="w-full px-3 py-2 flex items-center gap-2 hover:bg-rose-50 dark:hover:bg-rose-950/40 text-rose-600 dark:text-rose-400 text-left cursor-pointer"
+                  className="w-full mt-1 border-t border-slate-100 dark:border-slate-800 px-3 py-1.5 flex items-center gap-2 hover:bg-rose-50 dark:hover:bg-rose-950/40 text-rose-600 dark:text-rose-400 text-left cursor-pointer"
                 >
                   <Trash2 className="w-3.5 h-3.5" />
                   <span>Clear Display</span>
@@ -663,7 +889,7 @@ export const MathDisplay: React.FC<MathDisplayProps> = ({
           {/* Scrollable Natural MathPrint Expression Zone */}
           <div
             onClick={() => selectCursor(expression.length)}
-            className="flex-1 min-h-0 overflow-y-auto sifi-scroll pr-7 flex flex-col justify-start cursor-text"
+            className="flex-1 min-h-0 overflow-y-auto sifi-scroll pr-14 flex flex-col justify-start cursor-text"
           >
             <div className="min-h-[34px] font-mono font-semibold tracking-tight flex items-center flex-wrap gap-y-1.5 py-0.5">
               {expression.length === 0 ? (
@@ -682,6 +908,7 @@ export const MathDisplay: React.FC<MathDisplayProps> = ({
                   <button
                     type="button"
                     onClick={onToggleFraction}
+                    title="Toggle Fraction ↔ Decimal (S⇄D)"
                     className={`text-[11px] font-mono px-2 py-0.5 rounded-md border transition-colors cursor-pointer ${
                       showFractionMode
                         ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs'
@@ -699,6 +926,7 @@ export const MathDisplay: React.FC<MathDisplayProps> = ({
                   <button
                     type="button"
                     onClick={onToggleDms}
+                    title="Toggle Degrees · Minutes · Seconds"
                     className={`text-[11px] font-mono px-2 py-0.5 rounded-md border transition-colors cursor-pointer ${
                       showDmsMode
                         ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs'
@@ -713,13 +941,20 @@ export const MathDisplay: React.FC<MathDisplayProps> = ({
                   </button>
                 )}
               </div>
-              <div
-                className={`font-mono text-2xl sm:text-[30px] leading-tight font-bold text-right truncate max-w-full ${
-                  isVisibleError ? 'text-rose-600 dark:text-rose-400 text-base sm:text-lg font-semibold' : ''
-                }`}
-              >
-                {displayOutputText}
-              </div>
+              {isVisibleError ? (
+                <div className="font-mono text-rose-600 dark:text-rose-400 text-sm sm:text-base font-semibold text-right truncate max-w-full">
+                  {displayOutputText}
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => handleCopy(displayOutputText)}
+                  title="Click to copy result"
+                  className="font-mono text-2xl sm:text-[30px] leading-tight font-bold text-right truncate max-w-full cursor-pointer hover:opacity-80 active:scale-[0.99] transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 rounded px-1 -mr-1"
+                >
+                  {displayOutputText}
+                </button>
+              )}
             </div>
           )}
         </div>

@@ -5,6 +5,7 @@ import { CasOperation, CasResult, runCasOperation } from '../engine/casEngine';
 interface CasModuleProps {
   onSendToGraph: (expr: string) => void;
   onSaveHistory: (expr: string, res: string) => void;
+  onInsertToCalc?: (expr: string) => void;
 }
 
 const CAS_BUTTONS: { op: CasOperation; label: string; hint: string }[] = [
@@ -31,7 +32,7 @@ const SAMPLE_CAS_EXPRESSIONS = [
   { label: 'sin(x)/x', op: 'LIMIT' as CasOperation },
 ];
 
-export const CasModule: React.FC<CasModuleProps> = ({ onSendToGraph, onSaveHistory }) => {
+export const CasModule: React.FC<CasModuleProps> = ({ onSendToGraph, onSaveHistory, onInsertToCalc }) => {
   const [expr, setExpr] = useState('x^2 - 5*x + 6');
   const [variable, setVariable] = useState('x');
   const [limitTarget, setLimitTarget] = useState('0');
@@ -67,14 +68,26 @@ export const CasModule: React.FC<CasModuleProps> = ({ onSendToGraph, onSaveHisto
             Exact symbolic manipulation, factorization, expansion, differentiation, and equation solving
           </p>
         </div>
-        <button
-          type="button"
-          onClick={() => onSendToGraph(expr.split('=')[0].trim())}
-          className="px-3 py-2 rounded-lg text-xs font-semibold bg-indigo-600 text-white hover:bg-indigo-500 flex items-center gap-1.5 cursor-pointer"
-        >
-          <span>GRAPH</span>
-          <ArrowRight className="w-3.5 h-3.5" />
-        </button>
+        <div className="flex items-center gap-2">
+          {onInsertToCalc && result.ok && (
+            <button
+              type="button"
+              onClick={() => onInsertToCalc(result.symbolic)}
+              className="px-3 py-2 rounded-lg text-xs font-semibold border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#1E222C] hover:border-indigo-500 flex items-center gap-1.5 cursor-pointer"
+            >
+              <span>Use Result</span>
+              <ArrowRight className="w-3.5 h-3.5" />
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => onSendToGraph(expr.split('=')[0].trim())}
+            className="px-3 py-2 rounded-lg text-xs font-semibold bg-indigo-600 text-white hover:bg-indigo-500 flex items-center gap-1.5 cursor-pointer"
+          >
+            <span>GRAPH</span>
+            <ArrowRight className="w-3.5 h-3.5" />
+          </button>
+        </div>
       </div>
 
       {/* Expression Input & Variable Controls */}

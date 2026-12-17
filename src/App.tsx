@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Activity,
   ArrowLeft,
@@ -44,6 +44,7 @@ import { EvalResult, evaluateExpression } from './engine/mathCore';
 import {
   SLOT_CHAR,
   backspaceSmart,
+  findNextEmptySlot,
   insertSmartToken,
   moveCursorSmart,
   snapCursorPos,
@@ -119,9 +120,14 @@ export default function App() {
   // Core Calculator State (clear display on launch; history stays in background)
   const [expression, setExpression] = useState('');
   const [cursorPos, setCursorPos] = useState(0);
+  const [undoStack, setUndoStack] = useState<{ expression: string; cursorPos: number }[]>([]);
+  const [redoStack, setRedoStack] = useState<{ expression: string; cursorPos: number }[]>([]);
+  const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const toastTimerRef = useRef<number | null>(null);
   const [submittedResult, setSubmittedResult] = useState<EvalResult | null>(null);
+  const [justEvaluated, setJustEvaluated] = useState(false);
   const [ansValue, setAnsValue] = useState<number>(() => loadLS('sifi_ans_v1', 0));
-  const [preAnsValue, setPreAnsValue] = useState<number>(0);
+  const [preAnsValue, setPreAnsValue] = useState<number>(() => loadLS('sifi_preans_v1', 0));
   const [memoryValue, setMemoryValue] = useState<number>(() => loadLS('sifi_mem_v1', 0));
   const [variables, setVariables] = useState<VariableMap>(() =>
     loadLS('sifi_vars_v1', { a: 1, b: 2, c: 3, d: 0, e: Math.E, f: 0, x: 0, y: 0, t: 0, m: 0 })
@@ -165,6 +171,9 @@ export default function App() {
   useEffect(() => {
     localStorage.setItem('sifi_ans_v1', JSON.stringify(ansValue));
   }, [ansValue]);
+  useEffect(() => {
+    localStorage.setItem('sifi_preans_v1', JSON.stringify(preAnsValue));
+  }, [preAnsValue]);
   useEffect(() => {
     localStorage.setItem('sifi_mem_v1', JSON.stringify(memoryValue));
   }, [memoryValue]);
@@ -214,47 +223,157 @@ export default function App() {
     triggerKeyFeedback(settings.soundEnabled, settings.hapticsEnabled);
   }, [settings.soundEnabled, settings.hapticsEnabled]);
 
+  const showToast = useCallback((msg: string) => {
+    setToastMessage(msg);
+    if (toastTimerRef.current !== null) {
+      window.clearTimeout(toastTimerRef.current);
+    }
+    toastTimerRef.current = window.setTimeout(() => {
+      setToastMessage(null);
+      toastTimerRef.current = null;
+    }, 1500);
+  }, []);
+
   const clearModifiers = () => {
     setShiftActive(false);
     setAlphaActive(false);
   };
 
+  const applyExpressionEdit = useCallback(
+    (nextExpr: string, nextCursor: number) => {
+      if (nextExpr !== expression) {
+        setUndoStack((prev) => [...prev.slice(-59), { expression, cursorPos }]);
+        setRedoStack([]);
+      }
+      setExpression(nextExpr);
+      setCursorPos(snapCursorPos(nextExpr, nextCursor));
+    },
+    [expression, cursorPos]
+  );
+
+  const handleUndo = useCallback(() => {
+    if (undoStack.length === 0) return;
+    feedback();
+    const prevState = undoStack[undoStack.length - 1];
+    setUndoStack((prev) => prev.slice(0, -1));
+    setRedoStack((prev) => [...prev.slice(-59), { expression, cursorPos }]);
+    setExpression(prevState.expression);
+    setCursorPos(snapCursorPos(prevState.expression, prevState.cursorPos));
+    setSubmittedResult(null);
+    setJustEvaluated(false);
+    showToast('Undone');
+  }, [undoStack, expression, cursorPos, feedback, showToast]);
+
+  const handleRedo = useCallback(() => {
+    if (redoStack.length === 0) return;
+    feedback();
+    const nextState = redoStack[redoStack.length - 1];
+    setRedoStack((prev) => prev.slice(0, -1));
+    setUndoStack((prev) => [...prev.slice(-59), { expression, cursorPos }]);
+    setExpression(nextState.expression);
+    setCursorPos(snapCursorPos(nextState.expression, nextState.cursorPos));
+    setSubmittedResult(null);
+    setJustEvaluated(false);
+    showToast('Redone');
+  }, [redoStack, expression, cursorPos, feedback, showToast]);
+
   const insertToken = useCallback(
     (
       token: string,
       offsetBack?: number,
-      options?: { wrapPrecedingOperand?: boolean }
+      options?: { wrapPrecedingOperand?: boolean; noContinue?: boolean }
     ) => {
       feedback();
       setSubmittedResult(null);
-      const next = insertSmartToken(expression, cursorPos, token, offsetBack, options);
-      setExpression(next.expression);
-      setCursorPos(next.cursorPos);
+
+      let baseExpr = expression;
+      let baseCursor = cursorPos;
+
+      if (justEvaluated) {
+        const isChainOp =
+          !options?.noContinue &&
+          (Boolean(options?.wrapPrecedingOperand) ||
+            [
+              '+',
+              '-',
+              '×',
+              '÷',
+              '*',
+              '/',
+              '!',
+              '%',
+              '=',
+              ',',
+              '×pow(10,□)',
+              ' == ',
+              ' != ',
+              ' ≠ ',
+              ' < ',
+              ' ≤ ',
+              ' > ',
+              ' ≥ ',
+              ' and ',
+              ' or ',
+              ' xor ',
+            ].includes(token) ||
+            /^[+\-*/×÷^!%]/.test(token));
+
+        if (isChainOp) {
+          baseExpr = 'Ans';
+          baseCursor = 3;
+        } else {
+          baseExpr = '';
+          baseCursor = 0;
+        }
+        setJustEvaluated(false);
+      }
+
+      const next = insertSmartToken(baseExpr, baseCursor, token, offsetBack, options);
+      applyExpressionEdit(next.expression, next.cursorPos);
       clearModifiers();
     },
-    [expression, cursorPos, feedback]
+    [expression, cursorPos, justEvaluated, feedback, applyExpressionEdit]
   );
 
   const handleBackspace = useCallback(() => {
     feedback();
     setSubmittedResult(null);
+    setJustEvaluated(false);
     const next = backspaceSmart(expression, cursorPos);
-    setExpression(next.expression);
-    setCursorPos(next.cursorPos);
+    applyExpressionEdit(next.expression, next.cursorPos);
     clearModifiers();
-  }, [expression, cursorPos, feedback]);
+  }, [expression, cursorPos, feedback, applyExpressionEdit]);
 
   const handleAllClear = useCallback(() => {
     feedback();
-    setExpression('');
-    setCursorPos(0);
+    setJustEvaluated(false);
+    if (expression !== '') {
+      applyExpressionEdit('', 0);
+    } else {
+      setExpression('');
+      setCursorPos(0);
+    }
     setSubmittedResult(null);
     setShowDmsMode(false);
     clearModifiers();
-  }, [feedback]);
+  }, [expression, feedback, applyExpressionEdit]);
 
   const handleEvaluate = useCallback(() => {
     feedback();
+    if (expression.includes(SLOT_CHAR)) {
+      setJustEvaluated(false);
+      const firstEmpty = findNextEmptySlot(expression, -1, 'next');
+      if (firstEmpty !== null) {
+        setCursorPos(firstEmpty);
+      }
+      setSubmittedResult({
+        ok: false,
+        display: '',
+        error: 'Fill empty input box □',
+      });
+      clearModifiers();
+      return;
+    }
     const res = evaluateExpression(expression, {
       angleMode: settings.angleMode,
       precision: settings.precision,
@@ -266,10 +385,17 @@ export default function App() {
     });
     setSubmittedResult(res);
     if (res.ok && expression.trim()) {
-      if (typeof res.rawNumber === 'number' && Number.isFinite(res.rawNumber)) {
+      const trimmedExpr = expression.trim();
+      const shouldShiftAns =
+        !justEvaluated ||
+        (/\b(Ans|PreAns|ran|ranInt)\b/.test(trimmedExpr) &&
+          trimmedExpr !== 'Ans' &&
+          trimmedExpr !== 'PreAns');
+      if (typeof res.rawNumber === 'number' && Number.isFinite(res.rawNumber) && shouldShiftAns) {
         setPreAnsValue(ansValue);
         setAnsValue(res.rawNumber);
       }
+      setJustEvaluated(true);
       setHistory((prev) => [
         {
           id: `${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
@@ -282,15 +408,19 @@ export default function App() {
         },
         ...prev,
       ]);
+    } else {
+      setJustEvaluated(false);
     }
     clearModifiers();
-  }, [expression, settings, variables, ansValue, preAnsValue, activeModule, feedback]);
+  }, [expression, justEvaluated, settings, variables, ansValue, preAnsValue, activeModule, feedback]);
 
   const handleRunCasInline = useCallback(
     (op: CasOperation) => {
       feedback();
       const rawTarget = expression.trim() || 'x^2 - 4';
       if (rawTarget.includes(SLOT_CHAR)) {
+        const firstEmpty = findNextEmptySlot(expression, -1, 'next');
+        if (firstEmpty !== null) setCursorPos(firstEmpty);
         setSubmittedResult({
           ok: false,
           display: '',
@@ -332,25 +462,86 @@ export default function App() {
   const handleMoveCursor = useCallback(
     (dir: 'left' | 'right' | 'up' | 'down') => {
       feedback();
+      setJustEvaluated(false);
       if (dir === 'up' && !expression.trim() && history.length > 0) {
-        setExpression(history[0].expression);
-        setCursorPos(snapCursorPos(history[0].expression, history[0].expression.length));
+        applyExpressionEdit(history[0].expression, history[0].expression.length);
+        showToast('Recalled last');
         return;
       }
       setCursorPos((p) => moveCursorSmart(expression, p, dir));
     },
-    [expression, history, feedback]
+    [expression, history, feedback, applyExpressionEdit, showToast]
   );
 
   // Physical Keyboard Support on Calculator screens
+  useEffect(() => {
+    const onGlobalEsc = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      if (drawerOpen) {
+        e.preventDefault();
+        setDrawerOpen(false);
+      } else if (varModalOpen) {
+        e.preventDefault();
+        setVarModalOpen(false);
+      }
+    };
+    window.addEventListener('keydown', onGlobalEsc);
+    return () => window.removeEventListener('keydown', onGlobalEsc);
+  }, [drawerOpen, varModalOpen]);
+
   useEffect(() => {
     if (!isCalculatorView) return;
     const onKeyDown = (e: KeyboardEvent) => {
       const tag = (e.target as HTMLElement)?.tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+      if (drawerOpen || varModalOpen) return;
+
+      const isMod = e.metaKey || e.ctrlKey;
+      if (isMod && !e.altKey) {
+        const lower = e.key.toLowerCase();
+        if (lower === 'z') {
+          e.preventDefault();
+          if (e.shiftKey) handleRedo();
+          else handleUndo();
+          return;
+        }
+        if (lower === 'y') {
+          e.preventDefault();
+          handleRedo();
+          return;
+        }
+        if (lower === 'v') {
+          e.preventDefault();
+          navigator.clipboard?.readText().then((txt) => {
+            if (txt) {
+              insertToken(txt.trim());
+              showToast('Pasted');
+            }
+          }).catch(() => {});
+          return;
+        }
+        if (lower === 'c') {
+          const sel = window.getSelection()?.toString();
+          if (!sel) {
+            const copyTarget = (submittedResult || liveEval).display || expression;
+            if (copyTarget) {
+              e.preventDefault();
+              navigator.clipboard?.writeText(copyTarget).then(() => {
+                showToast('Copied');
+              }).catch(() => {});
+            }
+          }
+          return;
+        }
+      }
+
       if (e.metaKey || e.ctrlKey || e.altKey) return;
 
-      if (e.key === '^') {
+      if (e.key === 'Tab' && expression.includes(SLOT_CHAR)) {
+        e.preventDefault();
+        const target = findNextEmptySlot(expression, cursorPos, e.shiftKey ? 'prev' : 'next');
+        if (target !== null) setCursorPos(target);
+      } else if (e.key === '^') {
         e.preventDefault();
         insertToken('pow(□,□)', undefined, { wrapPrecedingOperand: true });
       } else if (e.key === '(') {
@@ -359,6 +550,15 @@ export default function App() {
       } else if (e.key === '[') {
         e.preventDefault();
         insertToken('[□]');
+      } else if (e.key === '!') {
+        e.preventDefault();
+        insertToken('!');
+      } else if (e.key === 'p') {
+        e.preventDefault();
+        insertToken('π');
+      } else if (/^[abcdeftxymi]$/.test(e.key)) {
+        e.preventDefault();
+        insertToken(e.key);
       } else if (/^[0-9.)+\-*/,%\]=]$/.test(e.key) && e.key !== '=') {
         e.preventDefault();
         const tok = e.key === '*' ? '×' : e.key === '/' ? '÷' : e.key;
@@ -369,9 +569,24 @@ export default function App() {
       } else if (e.key === 'Backspace') {
         e.preventDefault();
         handleBackspace();
-      } else if (e.key === 'Escape') {
+      } else if (e.key === 'Delete') {
         e.preventDefault();
         handleAllClear();
+      } else if (e.key === 'Home') {
+        e.preventDefault();
+        setCursorPos(0);
+      } else if (e.key === 'End') {
+        e.preventDefault();
+        setCursorPos(snapCursorPos(expression, expression.length));
+      } else if (e.key === 'Escape') {
+        e.preventDefault();
+        if (varPickerMode) {
+          setVarPickerMode(null);
+        } else if (shiftActive || alphaActive) {
+          clearModifiers();
+        } else {
+          handleAllClear();
+        }
       } else if (e.key === 'ArrowLeft') {
         e.preventDefault();
         handleMoveCursor('left');
@@ -388,7 +603,26 @@ export default function App() {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [isCalculatorView, insertToken, handleEvaluate, handleBackspace, handleAllClear, handleMoveCursor]);
+  }, [
+    isCalculatorView,
+    drawerOpen,
+    varModalOpen,
+    varPickerMode,
+    shiftActive,
+    alphaActive,
+    expression,
+    cursorPos,
+    submittedResult,
+    liveEval,
+    insertToken,
+    handleEvaluate,
+    handleBackspace,
+    handleAllClear,
+    handleMoveCursor,
+    handleUndo,
+    handleRedo,
+    showToast,
+  ]);
 
   const cycleAngleMode = () => {
     feedback();
@@ -751,7 +985,10 @@ export default function App() {
             <MathDisplay
               expression={expression}
               cursorPos={cursorPos}
-              setCursorPos={setCursorPos}
+              setCursorPos={(pos) => {
+                setJustEvaluated(false);
+                setCursorPos(pos);
+              }}
               evalResult={liveEval}
               submittedResult={submittedResult}
               showFractionMode={showFractionMode}
@@ -768,15 +1005,37 @@ export default function App() {
               precision={settings.precision}
               displaySkin={settings.displaySkin}
               recentHistory={history}
+              canUndo={undoStack.length > 0}
+              canRedo={redoStack.length > 0}
+              toastMessage={toastMessage}
+              onUndo={handleUndo}
+              onRedo={handleRedo}
               onReuseExpression={(expr) => {
-                setExpression(expr);
-                setCursorPos(expr.length);
+                setJustEvaluated(false);
+                applyExpressionEdit(expr, expr.length);
                 setSubmittedResult(null);
               }}
-              onPasteExpression={(txt) => insertToken(txt)}
+              onPasteExpression={(txt) => {
+                insertToken(txt.trim());
+                showToast('Pasted');
+              }}
               onClearAll={handleAllClear}
               onToggleFraction={() => setShowFractionMode((v) => !v)}
               onToggleDms={() => setShowDmsMode((v) => !v)}
+              onClearShift={() => setShiftActive(false)}
+              onClearAlpha={() => setAlphaActive(false)}
+              onClearHyp={() => setHypActive(false)}
+              onClearVarPicker={() => setVarPickerMode(null)}
+              onRecallMemory={() => {
+                insertToken('m');
+                showToast(`m = ${Number(memoryValue.toPrecision(6))}`);
+              }}
+              onCycleAngle={cycleAngleMode}
+              onOpenHistory={() => setActiveModule('history')}
+              onResultCopied={() => showToast('Copied')}
+              ansValue={ansValue}
+              preAnsValue={preAnsValue}
+              onInsertToken={(tok) => insertToken(tok)}
             />
 
             {/* Single-Row Shortcut Toolbar directly beneath LCD (Light: dark anodized capsules; Dark: frosted platinum capsules) */}
@@ -886,6 +1145,7 @@ export default function App() {
                         if (varPickerMode === 'STO') {
                           const val = submittedResult?.rawNumber ?? liveEval.rawNumber ?? 0;
                           setVariables((prev) => ({ ...prev, [v]: val }));
+                          showToast(`Stored ${v.toUpperCase()} = ${Number(val.toPrecision(6))}`);
                         } else {
                           insertToken(v);
                         }
@@ -937,12 +1197,7 @@ export default function App() {
                   }}
                   onInsert={insertToken}
                   onBackspace={handleBackspace}
-                  onClear={() => {
-                    feedback();
-                    setExpression('');
-                    setCursorPos(0);
-                    clearModifiers();
-                  }}
+                  onClear={handleAllClear}
                   onAllClear={handleAllClear}
                   onEvaluate={handleEvaluate}
                   onMoveCursor={handleMoveCursor}
@@ -953,7 +1208,9 @@ export default function App() {
                   }}
                   onToggleEng={() => {
                     feedback();
-                    updateSettings({ numberFormat: settings.numberFormat === 'ENG' ? 'NORM' : 'ENG' });
+                    const nextFmt = settings.numberFormat === 'ENG' ? 'NORM' : 'ENG';
+                    updateSettings({ numberFormat: nextFmt });
+                    showToast(`${nextFmt} format`);
                     clearModifiers();
                   }}
                   onToggleDMS={() => {
@@ -965,7 +1222,10 @@ export default function App() {
                     feedback();
                     const v = submittedResult?.rawNumber ?? liveEval.rawNumber;
                     if (typeof v === 'number' && Number.isFinite(v)) {
-                      setMemoryValue((m) => m + v);
+                      const nextM = memoryValue + v;
+                      setMemoryValue(nextM);
+                      setVariables((prev) => ({ ...prev, m: nextM }));
+                      showToast(`M = ${Number(nextM.toPrecision(6))}`);
                     }
                     clearModifiers();
                   }}
@@ -973,8 +1233,18 @@ export default function App() {
                     feedback();
                     const v = submittedResult?.rawNumber ?? liveEval.rawNumber;
                     if (typeof v === 'number' && Number.isFinite(v)) {
-                      setMemoryValue((m) => m - v);
+                      const nextM = memoryValue - v;
+                      setMemoryValue(nextM);
+                      setVariables((prev) => ({ ...prev, m: nextM }));
+                      showToast(`M = ${Number(nextM.toPrecision(6))}`);
                     }
+                    clearModifiers();
+                  }}
+                  onMemoryClear={() => {
+                    feedback();
+                    setMemoryValue(0);
+                    setVariables((prev) => ({ ...prev, m: 0 }));
+                    showToast('Memory cleared');
                     clearModifiers();
                   }}
                   onStoTrigger={() => {
@@ -989,13 +1259,19 @@ export default function App() {
                   }}
                   onCopyResult={() => {
                     const txt = (submittedResult || liveEval).display;
-                    if (txt) navigator.clipboard?.writeText(txt);
+                    if (txt) {
+                      navigator.clipboard?.writeText(txt);
+                      showToast('Copied');
+                    }
                     clearModifiers();
                   }}
                   onPasteInput={async () => {
                     try {
                       const txt = await navigator.clipboard.readText();
-                      if (txt) insertToken(txt);
+                      if (txt) {
+                        insertToken(txt.trim());
+                        showToast('Pasted');
+                      }
                     } catch {
                       // ignore
                     }
@@ -1030,13 +1306,7 @@ export default function App() {
                   onInsert={insertToken}
                   onMoveCursor={(dir) => handleMoveCursor(dir)}
                   onBackspace={handleBackspace}
-                  onClear={() => {
-                    feedback();
-                    setExpression('');
-                    setCursorPos(0);
-                    setSubmittedResult(null);
-                    clearModifiers();
-                  }}
+                  onClear={handleAllClear}
                   onEvaluate={handleEvaluate}
                   onRunCasInline={handleRunCasInline}
                   onSendToGraph={() => {
@@ -1132,8 +1402,7 @@ export default function App() {
                     key={preset}
                     type="button"
                     onClick={() => {
-                      setExpression(preset);
-                      setCursorPos(preset.length);
+                      applyExpressionEdit(preset, preset.length);
                       setSubmittedResult(null);
                     }}
                     className="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-[#0D0F13] hover:border-indigo-500 font-mono text-[11px] text-slate-700 dark:text-slate-300 cursor-pointer transition-colors"
@@ -1158,16 +1427,26 @@ export default function App() {
                   MC (M = {Number(memoryValue.toPrecision(6))})
                 </button>
               </div>
-              <div className="grid grid-cols-3 gap-2 font-mono text-xs">
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 font-mono text-xs">
                 <button
                   type="button"
                   onClick={() => insertToken('Ans')}
+                  title="Insert current answer (Ans)"
                   className="p-2 rounded-lg bg-slate-50 dark:bg-[#0D0F13] border border-slate-200 dark:border-slate-800 hover:border-indigo-500 text-left cursor-pointer"
                 >
-                  <span className="text-slate-500">Ans</span>
+                  <span className="text-indigo-500 font-bold">Ans</span>
                   <div className="font-bold truncate">{Number(ansValue.toPrecision(6))}</div>
                 </button>
-                {['a', 'b', 'c', 'x', 'y'].map((v) => (
+                <button
+                  type="button"
+                  onClick={() => insertToken('PreAns')}
+                  title="Insert previous answer (PreAns)"
+                  className="p-2 rounded-lg bg-slate-50 dark:bg-[#0D0F13] border border-slate-200 dark:border-slate-800 hover:border-amber-500 text-left cursor-pointer"
+                >
+                  <span className="text-amber-500 font-bold">PreAns</span>
+                  <div className="font-bold truncate">{Number(preAnsValue.toPrecision(6))}</div>
+                </button>
+                {['a', 'b', 'c', 'x', 'y', 't'].map((v) => (
                   <div
                     key={v}
                     className="p-2 rounded-lg bg-slate-50 dark:bg-[#0D0F13] border border-slate-200 dark:border-slate-800 focus-within:border-indigo-500"
@@ -1220,8 +1499,7 @@ export default function App() {
                       key={item.id}
                       type="button"
                       onClick={() => {
-                        setExpression(item.expression);
-                        setCursorPos(item.expression.length);
+                        applyExpressionEdit(item.expression, item.expression.length);
                         setSubmittedResult(null);
                       }}
                       className="w-full p-2 rounded-lg bg-slate-50 dark:bg-[#0D0F13] hover:bg-slate-100 dark:hover:bg-[#1A1E27] border border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2 font-mono text-xs text-left cursor-pointer"
@@ -1300,6 +1578,11 @@ export default function App() {
                   setGraphSeedExpr(expr);
                   setActiveModule('graphing');
                 }}
+                onInsertToCalc={(expr) => {
+                  applyExpressionEdit(expr, expr.length);
+                  setSubmittedResult(null);
+                  setActiveModule('scientific');
+                }}
                 onSaveHistory={(expr, res) =>
                   setHistory((prev) => [
                     {
@@ -1377,8 +1660,7 @@ export default function App() {
                 history={history}
                 language={settings.language}
                 onReuse={(expr) => {
-                  setExpression(expr);
-                  setCursorPos(expr.length);
+                  applyExpressionEdit(expr, expr.length);
                   setSubmittedResult(null);
                   setActiveModule('scientific');
                 }}

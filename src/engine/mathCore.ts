@@ -193,6 +193,9 @@ export function preprocessExpression(raw: string): string {
   let s = toPlainMathExpression(raw.trim());
   if (!s) return '';
 
+  // Insert implicit * after Ans / PreAns / phi / π before digits, functions, roots, parens, or variables (never before ³ power or boolean ops)
+  s = s.replace(/(?<![a-zA-Z0-9_])(PreAns|Ans|phi|π)\s*(?=(?!and\b|or\b|xor\b)(?:³√|[0-9a-zA-Z(√\[π]))/g, '$1*');
+
   // Replace display symbols (handle multi-char tokens like ³√ before single-char ³)
   s = s
     .replace(/×/g, '*')
@@ -215,6 +218,7 @@ export function preprocessExpression(raw: string): string {
     .replace(/³/g, '^3')
     .replace(/⁻¹/g, '^(-1)')
     .replace(/(\d+(?:\.\d+)?)%/g, '($1/100)')
+    .replace(/\b(PreAns|Ans|pi|phi|[a-zA-Z])%/g, '($1/100)')
     .replace(/\)%/g, ')/100')
     .replace(/×10\^/g, '*10^')
     .replace(/(\d+(?:\.\d+)?)[eE]([+-]?\d+)(?![a-zA-Z0-9_(])/g, '$1*10^($2)')
