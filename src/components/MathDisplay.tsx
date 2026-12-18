@@ -43,7 +43,6 @@ interface MathDisplayProps {
   onPasteExpression: (text: string) => void;
   onClearAll: () => void;
   onToggleFraction: () => void;
-  onToggleDms: () => void;
   onClearShift?: () => void;
   onClearAlpha?: () => void;
   onClearHyp?: () => void;
@@ -64,21 +63,21 @@ const nextScale = (s: RenderScale): RenderScale =>
   s === 'normal' ? 'compact' : 'mini';
 
 const caretHeightClass: Record<RenderScale, string> = {
-  normal: 'h-5 w-[2px]',
-  compact: 'h-3.5 w-[1.5px]',
-  mini: 'h-2.5 w-[1.5px]',
+  normal: 'h-6 w-[2.5px]',
+  compact: 'h-4 w-[2px]',
+  mini: 'h-3 w-[1.5px]',
 };
 
 const slotSizeClass: Record<RenderScale, string> = {
-  normal: 'min-w-[15px] h-[22px] rounded-[3px] px-[2px]',
-  compact: 'min-w-[12px] h-[17px] rounded-[2.5px] px-[1.5px]',
-  mini: 'min-w-[10px] h-[14px] rounded-[2px] px-[1px]',
+  normal: 'min-w-[18px] h-[26px] rounded-[4px] px-[2px]',
+  compact: 'min-w-[14px] h-[20px] rounded-[3px] px-[1.5px]',
+  mini: 'min-w-[11px] h-[16px] rounded-[2px] px-[1px]',
 };
 
 const fontScaleClass: Record<RenderScale, string> = {
-  normal: 'text-[20px] sm:text-[22px] leading-snug',
-  compact: 'text-[13px] sm:text-[14px] leading-tight',
-  mini: 'text-[10.5px] sm:text-[11px] leading-none',
+  normal: 'text-[24px] sm:text-[28px] leading-snug',
+  compact: 'text-[15px] sm:text-[17px] leading-tight',
+  mini: 'text-[12px] sm:text-[13px] leading-none',
 };
 
 const prettyChar = (ch: string): string => {
@@ -117,7 +116,6 @@ export const MathDisplay: React.FC<MathDisplayProps> = ({
   onPasteExpression,
   onClearAll,
   onToggleFraction,
-  onToggleDms,
   onClearShift,
   onClearAlpha,
   onClearHyp,
@@ -903,9 +901,9 @@ export const MathDisplay: React.FC<MathDisplayProps> = ({
             onClick={() => selectCursor(expression.length)}
             className="flex-1 min-h-0 overflow-y-auto sifi-scroll pr-14 flex flex-col justify-start cursor-text"
           >
-            <div className="min-h-[34px] font-mono font-semibold tracking-tight flex items-center flex-wrap gap-y-1.5 py-0.5">
+            <div className="min-h-[38px] font-mono font-semibold tracking-tight flex items-center flex-wrap gap-y-1.5 py-0.5">
               {expression.length === 0 ? (
-                <span className="inline-block w-[2px] h-6 bg-indigo-600 dark:bg-indigo-400 cursor-blink rounded-full" />
+                <span className="inline-block w-[2.5px] h-7 bg-indigo-600 dark:bg-indigo-400 cursor-blink rounded-full" />
               ) : (
                 renderRange(0, expression.length, 'normal', 'root')
               )}
@@ -913,48 +911,10 @@ export const MathDisplay: React.FC<MathDisplayProps> = ({
           </div>
 
           {/* Result Output Row (completely hidden when display is clear/empty) */}
-          {(displayOutputText !== '' || (activeResult.ok && (activeResult.fractionStr || activeResult.dmsStr))) && (
-            <div className="shrink-0 mt-1.5 pt-1.5 border-t border-black/10 dark:border-white/10 flex items-end justify-between gap-3">
-              <div className="flex items-center gap-1.5 shrink-0">
-                {activeResult.ok && activeResult.fractionStr && expression.trim() !== '' && (
-                  <button
-                    type="button"
-                    onClick={onToggleFraction}
-                    title="Toggle Fraction ↔ Decimal (S⇄D)"
-                    className={`text-[11px] font-mono px-2 py-0.5 rounded-md border transition-colors cursor-pointer ${
-                      showFractionMode
-                        ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs'
-                        : displaySkin === 'oled-dark'
-                          ? 'border-slate-700 text-slate-300 hover:bg-slate-800'
-                          : displaySkin === 'paper-light'
-                            ? 'border-black/15 text-slate-700 hover:bg-black/5'
-                            : 'border-black/15 dark:border-emerald-700/60 text-slate-800 dark:text-emerald-200 hover:bg-black/5 dark:hover:bg-white/10'
-                    }`}
-                  >
-                    {showFractionMode ? `DECI ${activeResult.display}` : `S⇄D ${activeResult.fractionStr}`}
-                  </button>
-                )}
-                {activeResult.ok && activeResult.dmsStr && typeof activeResult.rawNumber === 'number' && expression.trim() !== '' && (
-                  <button
-                    type="button"
-                    onClick={onToggleDms}
-                    title="Toggle Degrees · Minutes · Seconds"
-                    className={`text-[11px] font-mono px-2 py-0.5 rounded-md border transition-colors cursor-pointer ${
-                      showDmsMode
-                        ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs'
-                        : displaySkin === 'oled-dark'
-                          ? 'border-slate-700 text-slate-300 hover:bg-slate-800'
-                          : displaySkin === 'paper-light'
-                            ? 'border-black/15 text-slate-700 hover:bg-black/5'
-                            : 'border-black/15 dark:border-emerald-700/60 text-slate-800 dark:text-emerald-200 hover:bg-black/5 dark:hover:bg-white/10'
-                    }`}
-                  >
-                    ° ′ ″
-                  </button>
-                )}
-              </div>
+          {displayOutputText !== '' && (
+            <div className="shrink-0 mt-1.5 pt-1.5 border-t border-black/10 dark:border-white/10 flex items-end justify-end">
               {isVisibleError ? (
-                <div className="font-mono text-rose-600 dark:text-rose-400 text-sm sm:text-base font-semibold text-right truncate max-w-full">
+                <div className="font-mono text-rose-600 dark:text-rose-400 text-base sm:text-lg font-semibold text-right truncate max-w-full">
                   {displayOutputText}
                 </div>
               ) : (
@@ -962,7 +922,7 @@ export const MathDisplay: React.FC<MathDisplayProps> = ({
                   type="button"
                   onClick={() => handleCopy(displayOutputText)}
                   title="Click to copy result"
-                  className="font-mono text-2xl sm:text-[30px] leading-tight font-bold text-right truncate max-w-full cursor-pointer hover:opacity-80 active:scale-[0.99] transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 rounded px-1 -mr-1"
+                  className="font-mono text-[30px] sm:text-[38px] leading-tight font-bold text-right truncate max-w-full cursor-pointer hover:opacity-80 active:scale-[0.99] transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 rounded px-1 -mr-1"
                 >
                   {displayOutputText}
                 </button>

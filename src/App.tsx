@@ -1268,7 +1268,6 @@ export default function App() {
               }}
               onClearAll={handleAllClear}
               onToggleFraction={() => setShowFractionMode((v) => !v)}
-              onToggleDms={() => setShowDmsMode((v) => !v)}
               onClearShift={() => setShiftActive(false)}
               onClearAlpha={() => setAlphaActive(false)}
               onClearHyp={() => setHypActive(false)}
