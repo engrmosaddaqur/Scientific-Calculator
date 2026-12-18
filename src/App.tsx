@@ -10,7 +10,6 @@ import {
   Compass,
   Cpu,
   FunctionSquare,
-  Grid,
   History as HistoryIcon,
   Info,
   Languages,
@@ -107,6 +106,86 @@ function primeFactorize(n: number): string {
   }
   if (rem > 1) factors.push(`${rem}`);
   return (n < 0 ? '-' : '') + factors.join(' × ');
+}
+
+function formatNumberForExpr(num: number, precision: number): string {
+  if (!Number.isFinite(num)) return num > 0 ? 'Infinity' : '(-Infinity)';
+  if (Object.is(num, -0) || Math.abs(num) < 1e-14) return '0';
+  const abs = Math.abs(num);
+  const sigDigits = Math.min(Math.max(precision, 6), 12);
+  if (abs >= 1e-6 && abs < 1e12) {
+    return String(Number(num.toPrecision(sigDigits)));
+  }
+  const expStr = Number(num.toPrecision(Math.min(sigDigits, 10))).toExponential();
+  const match = expStr.match(/^(-?\d+(?:\.\d+)?)e([+-]?\d+)$/i);
+  if (match) {
+    const mantissa = match[1];
+    const exponent = parseInt(match[2], 10);
+    return `${mantissa}×pow(10,${exponent})`;
+  }
+  return String(num);
+}
+
+function getLiftedResultToken(
+  res: EvalResult | null,
+  fallbackAns: number,
+  options: {
+    showFractionMode: boolean;
+    precision: number;
+    wrapAsAtomic: boolean;
+    wrapCompoundForMulDiv: boolean;
+  }
+): string {
+  const { showFractionMode, precision, wrapAsAtomic, wrapCompoundForMulDiv } = options;
+  let base = '';
+
+  if (res && res.ok) {
+    if (showFractionMode && res.mixedFractionStr) {
+      const m = res.mixedFractionStr.match(/^(-?\d+)\s+(\d+)\/(\d+)$/);
+      if (m) base = `mixed(${m[1]},${m[2]},${m[3]})`;
+    }
+    if (!base && showFractionMode && res.fractionStr) {
+      const f = res.fractionStr.match(/^(-?\d+)\/(\d+)$/);
+      if (f) base = `frac(${f[1]},${f[2]})`;
+    }
+    if (!base && typeof res.rawNumber === 'number' && Number.isFinite(res.rawNumber)) {
+      base = formatNumberForExpr(res.rawNumber, precision);
+    } else if (!base && res.isComplex && res.complexObj) {
+      const { re, im } = res.complexObj;
+      const reZero = Math.abs(re) < 1e-12;
+      const imAbs = Math.abs(im);
+      const imCoef = Math.abs(imAbs - 1) < 1e-12 ? '' : formatNumberForExpr(imAbs, precision);
+      if (reZero) {
+        base = `${im < 0 ? '-' : ''}${imCoef}i`;
+      } else {
+        base = `(${formatNumberForExpr(re, precision)}${im >= 0 ? '+' : '-'}${imCoef}i)`;
+      }
+    } else if (!base && res.display) {
+      const d = res.display.trim();
+      if (!/^[rx]=.*,/.test(d)) {
+        base = d;
+      }
+    }
+  }
+
+  if (!base) {
+    base = formatNumberForExpr(fallbackAns, precision);
+  }
+
+  const isAlreadyGrouped =
+    (base.startsWith('(') && base.endsWith(')')) ||
+    (base.startsWith('[') && base.endsWith(']')) ||
+    /^(frac|mixed)\(/.test(base);
+
+  if (wrapAsAtomic && !isAlreadyGrouped && (base.startsWith('-') || /[+\-*/×÷^\s]/.test(base))) {
+    return `(${base})`;
+  }
+
+  if (wrapCompoundForMulDiv && !isAlreadyGrouped && /\s[+-]\s/.test(base)) {
+    return `(${base})`;
+  }
+
+  return base;
 }
 
 export default function App() {
@@ -319,8 +398,17 @@ export default function App() {
             /^[+\-*/×÷^!%]/.test(token));
 
         if (isChainOp) {
-          baseExpr = 'Ans';
-          baseCursor = 3;
+          const wrapAsAtomic =
+            Boolean(options?.wrapPrecedingOperand) || token === '!' || token === '%';
+          const wrapCompoundForMulDiv = ['×', '÷', '*', '/'].includes(token);
+          const lifted = getLiftedResultToken(submittedResult, ansValue, {
+            showFractionMode,
+            precision: settings.precision,
+            wrapAsAtomic,
+            wrapCompoundForMulDiv,
+          });
+          baseExpr = lifted;
+          baseCursor = lifted.length;
         } else {
           baseExpr = '';
           baseCursor = 0;
@@ -332,7 +420,17 @@ export default function App() {
       applyExpressionEdit(next.expression, next.cursorPos);
       clearModifiers();
     },
-    [expression, cursorPos, justEvaluated, feedback, applyExpressionEdit]
+    [
+      expression,
+      cursorPos,
+      justEvaluated,
+      submittedResult,
+      ansValue,
+      showFractionMode,
+      settings.precision,
+      feedback,
+      applyExpressionEdit,
+    ]
   );
 
   const handleBackspace = useCallback(() => {
@@ -395,7 +493,8 @@ export default function App() {
         setPreAnsValue(ansValue);
         setAnsValue(res.rawNumber);
       }
-      setJustEvaluated(true);
+      const isLabeledCoord = /^[rx]=.*,/.test(res.display || '');
+      setJustEvaluated(!isLabeledCoord);
       setHistory((prev) => [
         {
           id: `${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
@@ -436,6 +535,7 @@ export default function App() {
           ok: true,
           display: casRes.symbolic,
         });
+        setJustEvaluated(true);
         setHistory((prev) => [
           {
             id: `${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
@@ -448,6 +548,7 @@ export default function App() {
           ...prev,
         ]);
       } else {
+        setJustEvaluated(false);
         setSubmittedResult({
           ok: false,
           display: '',
@@ -1402,6 +1503,7 @@ export default function App() {
                     key={preset}
                     type="button"
                     onClick={() => {
+                      setJustEvaluated(false);
                       applyExpressionEdit(preset, preset.length);
                       setSubmittedResult(null);
                     }}
@@ -1499,6 +1601,7 @@ export default function App() {
                       key={item.id}
                       type="button"
                       onClick={() => {
+                        setJustEvaluated(false);
                         applyExpressionEdit(item.expression, item.expression.length);
                         setSubmittedResult(null);
                       }}
@@ -1579,6 +1682,7 @@ export default function App() {
                   setActiveModule('graphing');
                 }}
                 onInsertToCalc={(expr) => {
+                  setJustEvaluated(false);
                   applyExpressionEdit(expr, expr.length);
                   setSubmittedResult(null);
                   setActiveModule('scientific');
@@ -1635,8 +1739,9 @@ export default function App() {
                 }
                 onClearRecents={() => setRecentConversions([])}
                 onInsertToCalc={(val) => {
-                  setExpression(val);
-                  setCursorPos(val.length);
+                  setJustEvaluated(false);
+                  applyExpressionEdit(val, val.length);
+                  setSubmittedResult(null);
                   setActiveModule('scientific');
                 }}
               />
@@ -1660,6 +1765,7 @@ export default function App() {
                 history={history}
                 language={settings.language}
                 onReuse={(expr) => {
+                  setJustEvaluated(false);
                   applyExpressionEdit(expr, expr.length);
                   setSubmittedResult(null);
                   setActiveModule('scientific');

@@ -431,14 +431,20 @@ export function insertSmartToken(
         ? token.length - firstSlotIdx
         : 0;
 
-  // Wrap preceding operand for frac(□,□) or pow(□,...)
+  // Wrap preceding operand for frac(□,□), pow(□,...), mod(□,□), nPr(□,□), nCr(□,□)
   if (options?.wrapPrecedingOperand && expr[pos] !== SLOT_CHAR) {
     const op = extractPrecedingOperand(expr, pos);
     if (op) {
-      if (token === 'frac(□,□)') {
-        const wrapped = `frac(${op.text},□)`;
+      if (
+        token === 'frac(□,□)' ||
+        token === 'mod(□,□)' ||
+        token === 'nPr(□,□)' ||
+        token === 'nCr(□,□)'
+      ) {
+        const prefix = token.slice(0, token.indexOf('(') + 1);
+        const wrapped = `${prefix}${op.text},□)`;
         const nextExpr = expr.slice(0, op.start) + wrapped + expr.slice(pos);
-        const targetCursor = op.start + `frac(${op.text},`.length;
+        const targetCursor = op.start + `${prefix}${op.text},`.length;
         return { expression: nextExpr, cursorPos: snapCursorPos(nextExpr, targetCursor) };
       }
       if (token.startsWith('pow(□,')) {

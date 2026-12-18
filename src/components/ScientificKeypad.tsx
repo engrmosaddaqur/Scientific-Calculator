@@ -185,7 +185,7 @@ export const ScientificKeypad: React.FC<ScientificKeypadProps> = ({
       alphaLabel: 'mod',
       onPress: () => onInsert('pow(□,-1)', undefined, { wrapPrecedingOperand: true }),
       onShift: () => onInsert('!'),
-      onAlpha: () => onInsert('mod(□,□)'),
+      onAlpha: () => onInsert('mod(□,□)', undefined, { wrapPrecedingOperand: true }),
     },
     {
       id: 'logxy',
@@ -220,7 +220,7 @@ export const ScientificKeypad: React.FC<ScientificKeypadProps> = ({
         alphaLabel: '÷R',
         onPress: () => onInsert('frac(□,□)', undefined, { wrapPrecedingOperand: true }),
         onShift: () => onInsert('mixed(□,□,□)'),
-        onAlpha: () => onInsert('mod(□,□)'),
+        onAlpha: () => onInsert('mod(□,□)', undefined, { wrapPrecedingOperand: true }),
       },
       {
         id: 'sqrt',
@@ -229,7 +229,7 @@ export const ScientificKeypad: React.FC<ScientificKeypadProps> = ({
         alphaLabel: 'mod',
         onPress: () => onInsert('√(□)'),
         onShift: () => onInsert('³√(□)'),
-        onAlpha: () => onInsert('mod(□,□)'),
+        onAlpha: () => onInsert('mod(□,□)', undefined, { wrapPrecedingOperand: true }),
       },
       {
         id: 'sq',
@@ -480,7 +480,7 @@ export const ScientificKeypad: React.FC<ScientificKeypadProps> = ({
         shiftLabel: 'nPr',
         alphaLabel: 'GCD',
         onPress: () => onInsert('×'),
-        onShift: () => onInsert('nPr(□,□)'),
+        onShift: () => onInsert('nPr(□,□)', undefined, { wrapPrecedingOperand: true }),
         onAlpha: () => onInsert('gcd(□,□)'),
       },
       {
@@ -489,7 +489,7 @@ export const ScientificKeypad: React.FC<ScientificKeypadProps> = ({
         shiftLabel: 'nCr',
         alphaLabel: 'LCM',
         onPress: () => onInsert('÷'),
-        onShift: () => onInsert('nCr(□,□)'),
+        onShift: () => onInsert('nCr(□,□)', undefined, { wrapPrecedingOperand: true }),
         onAlpha: () => onInsert('lcm(□,□)'),
       },
     ],

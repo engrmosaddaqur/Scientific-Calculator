@@ -46,7 +46,7 @@ const FUNCTION_CATALOG: FunctionCatalogItem[] = [
   // arith
   { category: 'arith', label: 'gcd(a,b)', token: 'gcd(□,□)', desc: 'Greatest common divisor' },
   { category: 'arith', label: 'lcm(a,b)', token: 'lcm(□,□)', desc: 'Least common multiple' },
-  { category: 'arith', label: 'mod(a,b)', token: 'mod(□,□)', desc: 'Modulo remainder' },
+  { category: 'arith', label: 'mod(a,b)', token: 'mod(□,□)', wrapPrecedingOperand: true, desc: 'Modulo remainder' },
   { category: 'arith', label: 'abs(x)', token: 'abs(□)', desc: 'Absolute value' },
   { category: 'arith', label: 'floor(x)', token: 'floor(□)', desc: 'Floor integer' },
   { category: 'arith', label: 'ceil(x)', token: 'ceil(□)', desc: 'Ceiling integer' },
@@ -78,8 +78,8 @@ const FUNCTION_CATALOG: FunctionCatalogItem[] = [
   { category: 'linear algebra', label: 'dot(u,v)', token: 'dot([□,□],[□,□])', desc: 'Vector dot product' },
   { category: 'linear algebra', label: 'cross(u,v)', token: 'cross([□,□,□],[□,□,□])', desc: '3D cross product' },
   // combinatorics
-  { category: 'combinatorics', label: 'nPr(n,r)', token: 'nPr(□,□)', desc: 'Permutations' },
-  { category: 'combinatorics', label: 'nCr(n,r)', token: 'nCr(□,□)', desc: 'Combinations' },
+  { category: 'combinatorics', label: 'nPr(n,r)', token: 'nPr(□,□)', wrapPrecedingOperand: true, desc: 'Permutations' },
+  { category: 'combinatorics', label: 'nCr(n,r)', token: 'nCr(□,□)', wrapPrecedingOperand: true, desc: 'Combinations' },
   { category: 'combinatorics', label: 'factorial(n)', token: '!', desc: 'Factorial n!' },
   // stat dist
   { category: 'stat dist', label: 'ran()', token: 'ran()', desc: 'Random float [0,1)' },
