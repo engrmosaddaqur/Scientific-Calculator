@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronLeft, ChevronRight, Delete, Search, X } from 'lucide-react';
 import { CasOperation } from '../engine/casEngine';
 import { ModuleId } from '../types/calculator';
+import { instantTapProps } from '../utils/instantTap';
 
 interface SecondPageKeypadProps {
   shiftActive: boolean;
@@ -114,7 +115,7 @@ const CATEGORY_TO_MODULE: Partial<Record<string, { label: string; module: Module
   others: { label: 'Open Unit Converter', module: 'converter' },
 };
 
-export const SecondPageKeypad: React.FC<SecondPageKeypadProps> = ({
+export const SecondPageKeypad: React.FC<SecondPageKeypadProps> = React.memo(({
   shiftActive,
   alphaActive,
   onToggleShift,
@@ -312,7 +313,7 @@ export const SecondPageKeypad: React.FC<SecondPageKeypadProps> = ({
         ]
           .filter(Boolean)
           .join(' · ')}
-        onClick={() => handleKey(k)}
+        {...instantTapProps(() => handleKey(k))}
         className={`w-full ${tall ? 'h-9 sm:h-10 sifi-key-tall' : 'h-8 sm:h-9 sifi-key-std'} rounded-[9px] px-1 font-mono text-[11px] sm:text-xs font-semibold leading-tight flex items-center justify-center text-center cursor-pointer select-none border border-b-[2.5px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${
           k.variant === 'cat'
             ? 'bg-gradient-to-b from-[#2C3343] to-[#202532] text-white border-[#3F485E] border-b-[#0E1118] hover:brightness-110 keycap-dark dark:from-white dark:via-[#F3F6FA] dark:to-[#DCE4F0] dark:text-slate-950 dark:border-white/95 dark:border-b-[#8A9BB3] dark:hover:brightness-105 dark:keycap-light'
@@ -394,7 +395,7 @@ export const SecondPageKeypad: React.FC<SecondPageKeypadProps> = ({
       <div className="grid grid-cols-6 gap-1.5">
         <button
           type="button"
-          onClick={onToggleShift}
+          {...instantTapProps(onToggleShift)}
           className={`h-8 sm:h-9 sifi-key-ctrl rounded-[9px] text-xs font-bold border border-b-[2.5px] cursor-pointer ${
             shiftActive
               ? 'bg-gradient-to-b from-[#FDE047] to-[#F4C430] text-slate-950 border-amber-300 border-b-[#b58c0c] ring-2 ring-amber-300/80'
@@ -405,7 +406,7 @@ export const SecondPageKeypad: React.FC<SecondPageKeypadProps> = ({
         </button>
         <button
           type="button"
-          onClick={onToggleAlpha}
+          {...instantTapProps(onToggleAlpha)}
           className={`h-8 sm:h-9 sifi-key-ctrl rounded-[9px] text-xs font-bold border border-b-[2.5px] cursor-pointer ${
             alphaActive
               ? 'bg-gradient-to-b from-[#9D8DF8] to-[#7A6AF0] text-white border-indigo-300 border-b-[#5b4bc4] ring-2 ring-indigo-300/80'
@@ -416,7 +417,7 @@ export const SecondPageKeypad: React.FC<SecondPageKeypadProps> = ({
         </button>
         <button
           type="button"
-          onClick={() => onMoveCursor('left')}
+          {...instantTapProps(() => onMoveCursor('left'))}
           aria-label="Cursor left"
           className="h-8 sm:h-9 sifi-key-ctrl rounded-[9px] bg-gradient-to-b from-[#202532] to-[#161A23] text-white border border-[#313849] border-b-[2.5px] border-b-[#0B0E14] keycap-dark dark:from-[#E5EBF3] dark:to-[#C6D2E3] dark:text-slate-900 dark:border-[#F4F7FB] dark:border-b-[#7A8BA3] dark:keycap-light flex items-center justify-center cursor-pointer"
         >
@@ -424,7 +425,7 @@ export const SecondPageKeypad: React.FC<SecondPageKeypadProps> = ({
         </button>
         <button
           type="button"
-          onClick={() => onMoveCursor('right')}
+          {...instantTapProps(() => onMoveCursor('right'))}
           aria-label="Cursor right"
           className="h-8 sm:h-9 sifi-key-ctrl rounded-[9px] bg-gradient-to-b from-[#202532] to-[#161A23] text-white border border-[#313849] border-b-[2.5px] border-b-[#0B0E14] keycap-dark dark:from-[#E5EBF3] dark:to-[#C6D2E3] dark:text-slate-900 dark:border-[#F4F7FB] dark:border-b-[#7A8BA3] dark:keycap-light flex items-center justify-center cursor-pointer"
         >
@@ -432,14 +433,14 @@ export const SecondPageKeypad: React.FC<SecondPageKeypadProps> = ({
         </button>
         <button
           type="button"
-          onClick={onEvaluate}
+          {...instantTapProps(onEvaluate)}
           className="h-8 sm:h-9 sifi-key-ctrl rounded-[9px] bg-gradient-to-b from-[#796EF9] to-[#5648EB] dark:from-[#818CF8] dark:to-[#4F46E5] text-white border border-[#968DFB] dark:border-[#A5B4FC] border-b-[2.5px] border-b-[#3A2EB5] dark:border-b-[#312E81] font-mono text-sm font-bold keycap-dark dark:keycap-light cursor-pointer"
         >
           =
         </button>
         <button
           type="button"
-          onClick={onSwitchToFirstPage}
+          {...instantTapProps(onSwitchToFirstPage)}
           className="h-8 sm:h-9 sifi-key-ctrl rounded-[9px] bg-gradient-to-b from-cyan-500 to-cyan-600 dark:from-[#E0F2FE] dark:to-[#BAE6FD] text-white dark:text-slate-900 border border-cyan-400 dark:border-white border-b-[2.5px] border-b-cyan-800 dark:border-b-[#0284C7] text-xs font-bold italic hover:brightness-105 keycap-dark dark:keycap-light cursor-pointer"
         >
           1st
@@ -477,7 +478,7 @@ export const SecondPageKeypad: React.FC<SecondPageKeypadProps> = ({
         </div>
         <button
           type="button"
-          onClick={onBackspace}
+          {...instantTapProps(onBackspace)}
           aria-label="Backspace"
           className="h-9 sifi-key-tall rounded-[9px] bg-gradient-to-b from-[#F5A358] to-[#E6852E] dark:from-[#FDBA74] dark:to-[#EA580C] text-slate-950 border border-[#F7B679] dark:border-[#FED7AA] border-b-[3px] border-b-[#B05E17] dark:border-b-[#9A3412] flex items-center justify-center keycap-dark dark:keycap-light cursor-pointer"
         >
@@ -485,7 +486,7 @@ export const SecondPageKeypad: React.FC<SecondPageKeypadProps> = ({
         </button>
         <button
           type="button"
-          onClick={onClear}
+          {...instantTapProps(onClear)}
           className="h-9 sifi-key-tall rounded-[9px] bg-gradient-to-b from-[#F5A358] to-[#E6852E] dark:from-[#FDBA74] dark:to-[#EA580C] text-slate-950 border border-[#F7B679] dark:border-[#FED7AA] border-b-[3px] border-b-[#B05E17] dark:border-b-[#9A3412] font-mono text-xs font-bold keycap-dark dark:keycap-light cursor-pointer"
         >
           CLR
@@ -502,4 +503,6 @@ export const SecondPageKeypad: React.FC<SecondPageKeypadProps> = ({
       </div>
     </div>
   );
-};
+});
+
+SecondPageKeypad.displayName = 'SecondPageKeypad';

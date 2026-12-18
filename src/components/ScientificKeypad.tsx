@@ -1,6 +1,7 @@
 import React from 'react';
 import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Delete } from 'lucide-react';
 import { ModuleId } from '../types/calculator';
+import { instantTapProps } from '../utils/instantTap';
 
 interface ScientificKeypadProps {
   standardOnly?: boolean;
@@ -51,7 +52,7 @@ interface SciKeyDef {
   onSecond?: () => void;
 }
 
-export const ScientificKeypad: React.FC<ScientificKeypadProps> = ({
+export const ScientificKeypad: React.FC<ScientificKeypadProps> = React.memo(({
   standardOnly = false,
   shiftActive,
   alphaActive,
@@ -116,7 +117,7 @@ export const ScientificKeypad: React.FC<ScientificKeypadProps> = ({
             key={k.label}
             type="button"
             title={k.title}
-            onClick={k.action}
+            {...instantTapProps(k.action)}
             className={`min-h-[54px] rounded-xl font-mono text-lg font-bold border-b-[3px] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${
               k.variant === 'accent'
                 ? 'bg-gradient-to-b from-[#F5A052] to-[#E9862E] text-slate-950 border border-[#d67a2e] border-b-[#b86722] keycap-dark dark:keycap-light'
@@ -661,7 +662,7 @@ export const ScientificKeypad: React.FC<ScientificKeypadProps> = ({
           type="button"
           title={tooltipParts.join(' · ')}
           aria-label={tooltipParts.join(', ')}
-          onClick={() => handleKeyPress(k)}
+          {...instantTapProps(() => handleKeyPress(k))}
           className={`w-full ${tall ? 'h-9 sm:h-11 sifi-key-tall' : 'h-7 sm:h-9 sifi-key-std'} rounded-[9px] font-mono ${
             k.variant === 'num' || k.variant === 'equals' ? 'text-base sm:text-lg font-bold' : 'text-[11px] sm:text-xs font-semibold'
           } flex items-center justify-center cursor-pointer select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${colorClass} ${modifierRing}`}
@@ -683,8 +684,8 @@ export const ScientificKeypad: React.FC<ScientificKeypadProps> = ({
         <div className="flex flex-col justify-between gap-1">
           <button
             type="button"
-            onClick={onToggleShift}
-            className={`h-8 sm:h-9 sifi-key-ctrl rounded-[9px] text-xs font-bold tracking-wide border border-b-[2.5px] transition-all cursor-pointer ${
+            {...instantTapProps(onToggleShift)}
+            className={`h-8 sm:h-9 sifi-key-ctrl rounded-[9px] text-xs font-bold tracking-wide border border-b-[2.5px] transition-colors cursor-pointer ${
               shiftActive
                 ? 'bg-gradient-to-b from-[#FDE047] to-[#F4C430] text-slate-950 border-amber-300 border-b-[#b58c0c] ring-2 ring-amber-300/80 shadow-md'
                 : 'bg-gradient-to-b from-[#F7CA3E] to-[#E5B01F] text-slate-950 border-[#FAD961] border-b-[#ad820a] hover:brightness-105 keycap-dark dark:from-[#FDE047] dark:to-[#F59E0B] dark:border-[#FEF08A] dark:border-b-[#B45309] dark:keycap-light'
@@ -698,8 +699,8 @@ export const ScientificKeypad: React.FC<ScientificKeypadProps> = ({
         <div className="flex flex-col justify-between gap-1">
           <button
             type="button"
-            onClick={onToggleAlpha}
-            className={`h-8 sm:h-9 sifi-key-ctrl rounded-[9px] text-xs font-bold tracking-wide border border-b-[2.5px] transition-all cursor-pointer ${
+            {...instantTapProps(onToggleAlpha)}
+            className={`h-8 sm:h-9 sifi-key-ctrl rounded-[9px] text-xs font-bold tracking-wide border border-b-[2.5px] transition-colors cursor-pointer ${
               alphaActive
                 ? 'bg-gradient-to-b from-[#9D8DF8] to-[#7A6AF0] text-white border-indigo-300 border-b-[#5b4bc4] ring-2 ring-indigo-300/80 shadow-md'
                 : 'bg-gradient-to-b from-[#8A7BF5] to-[#715FE8] text-white border-[#A598FA] border-b-[#4F3EC4] hover:brightness-105 keycap-dark dark:from-[#A78BFA] dark:to-[#7C3AED] dark:border-[#C4B5FD] dark:border-b-[#4C1D95] dark:keycap-light'
@@ -728,8 +729,8 @@ export const ScientificKeypad: React.FC<ScientificKeypadProps> = ({
               type="button"
               title="Cursor up / Previous history (▲)"
               aria-label="Cursor up or previous history"
-              onClick={() => onMoveCursor('up')}
-              className="relative z-10 flex items-center justify-center rounded-t-xl hover:bg-white/10 dark:hover:bg-black/10 text-slate-100 dark:text-slate-900 cursor-pointer active:scale-90 transition-transform"
+              {...instantTapProps(() => onMoveCursor('up'))}
+              className="relative z-10 flex items-center justify-center rounded-t-xl hover:bg-white/10 dark:hover:bg-black/10 text-slate-100 dark:text-slate-900 cursor-pointer active:scale-90 transition-transform duration-75"
             >
               <ChevronUp className="w-3.5 h-3.5" />
             </button>
@@ -738,8 +739,8 @@ export const ScientificKeypad: React.FC<ScientificKeypadProps> = ({
               type="button"
               title="Cursor left (◀)"
               aria-label="Cursor left"
-              onClick={() => onMoveCursor('left')}
-              className="relative z-10 flex items-center justify-center rounded-l-xl hover:bg-white/10 dark:hover:bg-black/10 text-slate-100 dark:text-slate-900 cursor-pointer active:scale-90 transition-transform"
+              {...instantTapProps(() => onMoveCursor('left'))}
+              className="relative z-10 flex items-center justify-center rounded-l-xl hover:bg-white/10 dark:hover:bg-black/10 text-slate-100 dark:text-slate-900 cursor-pointer active:scale-90 transition-transform duration-75"
             >
               <ChevronLeft className="w-3.5 h-3.5" />
             </button>
@@ -747,8 +748,8 @@ export const ScientificKeypad: React.FC<ScientificKeypadProps> = ({
               type="button"
               title="Execute (=)"
               aria-label="Execute"
-              onClick={onEvaluate}
-              className="relative z-10 flex items-center justify-center rounded-full bg-gradient-to-b from-[#1A1F2B] to-[#0D1016] dark:from-[#262F44] dark:to-[#131826] border border-[#444E66] dark:border-slate-500 hover:from-indigo-600 hover:to-indigo-700 hover:border-indigo-400 text-[10px] font-bold text-white cursor-pointer shadow-sm transition-colors"
+              {...instantTapProps(onEvaluate)}
+              className="relative z-10 flex items-center justify-center rounded-full bg-gradient-to-b from-[#1A1F2B] to-[#0D1016] dark:from-[#262F44] dark:to-[#131826] border border-[#444E66] dark:border-slate-500 hover:from-indigo-600 hover:to-indigo-700 hover:border-indigo-400 active:scale-95 text-[10px] font-bold text-white cursor-pointer shadow-sm transition-transform duration-75"
             >
               OK
             </button>
@@ -756,8 +757,8 @@ export const ScientificKeypad: React.FC<ScientificKeypadProps> = ({
               type="button"
               title="Cursor right (▶)"
               aria-label="Cursor right"
-              onClick={() => onMoveCursor('right')}
-              className="relative z-10 flex items-center justify-center rounded-r-xl hover:bg-white/10 dark:hover:bg-black/10 text-slate-100 dark:text-slate-900 cursor-pointer active:scale-90 transition-transform"
+              {...instantTapProps(() => onMoveCursor('right'))}
+              className="relative z-10 flex items-center justify-center rounded-r-xl hover:bg-white/10 dark:hover:bg-black/10 text-slate-100 dark:text-slate-900 cursor-pointer active:scale-90 transition-transform duration-75"
             >
               <ChevronRight className="w-3.5 h-3.5" />
             </button>
@@ -766,8 +767,8 @@ export const ScientificKeypad: React.FC<ScientificKeypadProps> = ({
               type="button"
               title="Cursor down / Next history (▼)"
               aria-label="Cursor down or next history"
-              onClick={() => onMoveCursor('down')}
-              className="relative z-10 flex items-center justify-center rounded-b-xl hover:bg-white/10 dark:hover:bg-black/10 text-slate-100 dark:text-slate-900 cursor-pointer active:scale-90 transition-transform"
+              {...instantTapProps(() => onMoveCursor('down'))}
+              className="relative z-10 flex items-center justify-center rounded-b-xl hover:bg-white/10 dark:hover:bg-black/10 text-slate-100 dark:text-slate-900 cursor-pointer active:scale-90 transition-transform duration-75"
             >
               <ChevronDown className="w-3.5 h-3.5" />
             </button>
@@ -778,7 +779,7 @@ export const ScientificKeypad: React.FC<ScientificKeypadProps> = ({
         <div className="flex flex-col justify-between gap-1">
           <button
             type="button"
-            onClick={() => onNavigateModule('cas')}
+            {...instantTapProps(() => onNavigateModule('cas'))}
             className="h-8 sm:h-9 sifi-key-ctrl rounded-[9px] text-xs font-bold tracking-wide bg-gradient-to-b from-[#202532] to-[#161A23] text-white border border-[#313849] border-b-[2.5px] border-b-[#0B0E14] hover:brightness-110 keycap-dark dark:from-[#E5EBF3] dark:to-[#C6D2E3] dark:text-slate-900 dark:border-[#F4F7FB] dark:border-b-[#7A8BA3] dark:hover:brightness-105 dark:keycap-light cursor-pointer"
           >
             MODE
@@ -789,9 +790,9 @@ export const ScientificKeypad: React.FC<ScientificKeypadProps> = ({
         <div className="flex flex-col justify-between gap-1">
           <button
             type="button"
-            onClick={onToggleSecond}
+            {...instantTapProps(onToggleSecond)}
             title="Switch to 2nd Page (CAS, Algebra, Matrix & Categories)"
-            className={`h-8 sm:h-9 sifi-key-ctrl rounded-[9px] text-xs font-bold italic border border-b-[2.5px] transition-all cursor-pointer ${
+            className={`h-8 sm:h-9 sifi-key-ctrl rounded-[9px] text-xs font-bold italic border border-b-[2.5px] transition-colors cursor-pointer ${
               secondActive
                 ? 'bg-cyan-600 text-white border-cyan-400 border-b-cyan-800 ring-2 ring-cyan-300/80'
                 : 'bg-gradient-to-b from-[#202532] to-[#161A23] text-white border-[#313849] border-b-[#0B0E14] hover:bg-cyan-700 keycap-dark dark:from-[#E0F2FE] dark:to-[#BAE6FD] dark:text-slate-900 dark:border-white dark:border-b-[#0284C7] dark:hover:brightness-105 dark:keycap-light'
@@ -820,4 +821,6 @@ export const ScientificKeypad: React.FC<ScientificKeypadProps> = ({
       </div>
     </div>
   );
-};
+});
+
+ScientificKeypad.displayName = 'ScientificKeypad';

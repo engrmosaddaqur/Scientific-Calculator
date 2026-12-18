@@ -67,6 +67,11 @@ export interface Translations {
     feedback: string;
     buttonSound: string;
     hapticFeedback: string;
+    hapticDesc: string;
+    hapticStrength: string;
+    hapticLight: string;
+    hapticMedium: string;
+    hapticStrong: string;
     dataManagement: string;
     clearHistory: string;
     resetSettings: string;
@@ -158,7 +163,12 @@ export const TRANSLATIONS: Record<LanguageCode, Translations> = {
       fractionPrefer: 'Show Exact Fractions (S⇄D)',
       feedback: 'Tactile & Audio Feedback',
       buttonSound: 'Button Click Tone',
-      hapticFeedback: 'Haptic Vibration',
+      hapticFeedback: 'Touch Vibration',
+      hapticDesc: 'Vibrate gently when touching calculator keys',
+      hapticStrength: 'Vibration Strength',
+      hapticLight: 'Light',
+      hapticMedium: 'Medium',
+      hapticStrong: 'Strong',
       dataManagement: 'Data & Storage',
       clearHistory: 'Clear All History',
       resetSettings: 'Reset All Settings',
@@ -248,7 +258,12 @@ export const TRANSLATIONS: Record<LanguageCode, Translations> = {
       fractionPrefer: 'ভগ্নাংশ রূপ দেখান (S⇄D)',
       feedback: 'শব্দ ও ভাইব্রেশন',
       buttonSound: 'বোতাম ক্লিক শব্দ',
-      hapticFeedback: 'হ্যাপটিক ভাইব্রেশন',
+      hapticFeedback: 'টাচ ভাইব্রেশন',
+      hapticDesc: 'বোতাম স্পর্শ করলে ভাইব্রেশন হবে',
+      hapticStrength: 'ভাইব্রেশনের মাত্রা',
+      hapticLight: 'হালকা',
+      hapticMedium: 'মাঝারি',
+      hapticStrong: 'বেশি',
       dataManagement: 'ডেটা ও স্টোরেজ',
       clearHistory: 'সব হিস্ট্রি মুছুন',
       resetSettings: 'সেটিংস রিসেট করুন',

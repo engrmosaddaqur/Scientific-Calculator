@@ -23,6 +23,7 @@ import {
   Sliders,
   Sun,
   Variable,
+  Vibrate,
   Volume2,
   VolumeX,
   X,
@@ -52,7 +53,8 @@ import {
   toPlainMathExpression,
 } from './engine/mathTemplates';
 import { CasOperation, runCasOperation } from './engine/casEngine';
-import { triggerKeyFeedback } from './utils/feedback';
+import { triggerKeyFeedback, triggerVibration } from './utils/feedback';
+import { instantTapProps } from './utils/instantTap';
 import { MathDisplay } from './components/MathDisplay';
 import { ScientificKeypad } from './components/ScientificKeypad';
 import { SecondPageKeypad } from './components/SecondPageKeypad';
@@ -80,6 +82,7 @@ const DEFAULT_SETTINGS: CalculatorSettings = {
   thousandsSeparator: false,
   soundEnabled: false,
   hapticsEnabled: true,
+  hapticStrength: 'medium',
   language: 'en',
   fractionDefault: false,
 };
@@ -191,9 +194,10 @@ function getLiftedResultToken(
 }
 
 export default function App() {
-  const [settings, setSettings] = useState<CalculatorSettings>(() =>
-    loadLS('sifi_settings_v1', DEFAULT_SETTINGS)
-  );
+  const [settings, setSettings] = useState<CalculatorSettings>(() => ({
+    ...DEFAULT_SETTINGS,
+    ...loadLS('sifi_settings_v1', DEFAULT_SETTINGS),
+  }));
   const [activeModule, setActiveModule] = useState<ModuleId>('scientific');
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [varModalOpen, setVarModalOpen] = useState(false);
@@ -305,13 +309,17 @@ export default function App() {
     [expression, settings, variables, ansValue, preAnsValue]
   );
 
-  const updateSettings = (patch: Partial<CalculatorSettings>) => {
+  const updateSettings = useCallback((patch: Partial<CalculatorSettings>) => {
     setSettings((prev) => ({ ...prev, ...patch }));
-  };
+  }, []);
 
   const feedback = useCallback(() => {
-    triggerKeyFeedback(settings.soundEnabled, settings.hapticsEnabled);
-  }, [settings.soundEnabled, settings.hapticsEnabled]);
+    triggerKeyFeedback(
+      settings.soundEnabled,
+      settings.hapticsEnabled,
+      settings.hapticStrength ?? 'medium'
+    );
+  }, [settings.soundEnabled, settings.hapticsEnabled, settings.hapticStrength]);
 
   const showToast = useCallback((msg: string) => {
     setToastMessage(msg);
@@ -349,10 +357,10 @@ export default function App() {
     []
   );
 
-  const clearModifiers = () => {
+  const clearModifiers = useCallback(() => {
     setShiftActive(false);
     setAlphaActive(false);
-  };
+  }, []);
 
   const applyExpressionEdit = useCallback(
     (nextExpr: string, nextCursor: number) => {
@@ -869,21 +877,21 @@ export default function App() {
     showToast,
   ]);
 
-  const cycleAngleMode = () => {
+  const cycleAngleMode = useCallback(() => {
     feedback();
     const order: AngleMode[] = ['DEG', 'RAD', 'GRAD'];
     const next = order[(order.indexOf(settings.angleMode) + 1) % order.length];
     updateSettings({ angleMode: next });
-  };
+  }, [feedback, settings.angleMode, updateSettings]);
 
-  const cycleSkin = () => {
+  const cycleSkin = useCallback(() => {
     feedback();
     const order: DisplaySkin[] = ['classic-lcd', 'oled-dark', 'paper-light'];
     const next = order[(order.indexOf(settings.displaySkin) + 1) % order.length];
     updateSettings({ displaySkin: next });
-  };
+  }, [feedback, settings.displaySkin, updateSettings]);
 
-  const handleFactorInteger = () => {
+  const handleFactorInteger = useCallback(() => {
     feedback();
     const val = (submittedResult || liveEval).rawNumber;
     if (typeof val === 'number' && Number.isFinite(val)) {
@@ -891,7 +899,142 @@ export default function App() {
       setSubmittedResult({ ok: true, display: factored, rawNumber: val });
     }
     clearModifiers();
-  };
+  }, [feedback, submittedResult, liveEval, clearModifiers]);
+
+  const handleToggleShift = useCallback(() => {
+    feedback();
+    setShiftActive((s) => !s);
+    setAlphaActive(false);
+  }, [feedback]);
+
+  const handleToggleAlpha = useCallback(() => {
+    feedback();
+    setAlphaActive((a) => !a);
+    setShiftActive(false);
+  }, [feedback]);
+
+  const handleToggleSecond = useCallback(() => {
+    feedback();
+    setKeypadPage(2);
+    clearModifiers();
+  }, [feedback, clearModifiers]);
+
+  const handleSwitchToFirstPage = useCallback(() => {
+    feedback();
+    setKeypadPage(1);
+    clearModifiers();
+  }, [feedback, clearModifiers]);
+
+  const handleToggleHyp = useCallback(() => {
+    feedback();
+    setHypActive((h) => !h);
+  }, [feedback]);
+
+  const handleToggleSD = useCallback(() => {
+    feedback();
+    setShowFractionMode((v) => !v);
+    clearModifiers();
+  }, [feedback, clearModifiers]);
+
+  const handleToggleEng = useCallback(() => {
+    feedback();
+    const nextFmt = settings.numberFormat === 'ENG' ? 'NORM' : 'ENG';
+    updateSettings({ numberFormat: nextFmt });
+    showToast(`${nextFmt} format`);
+    clearModifiers();
+  }, [feedback, settings.numberFormat, updateSettings, showToast, clearModifiers]);
+
+  const handleToggleDMS = useCallback(() => {
+    feedback();
+    setShowDmsMode((v) => !v);
+    clearModifiers();
+  }, [feedback, clearModifiers]);
+
+  const handleMemoryAdd = useCallback(() => {
+    feedback();
+    const v = submittedResult?.rawNumber ?? liveEval.rawNumber;
+    if (typeof v === 'number' && Number.isFinite(v)) {
+      const nextM = memoryValue + v;
+      setMemoryValue(nextM);
+      setVariables((prev) => ({ ...prev, m: nextM }));
+      showToast(`M = ${Number(nextM.toPrecision(6))}`);
+    }
+    clearModifiers();
+  }, [feedback, submittedResult, liveEval, memoryValue, showToast, clearModifiers]);
+
+  const handleMemorySub = useCallback(() => {
+    feedback();
+    const v = submittedResult?.rawNumber ?? liveEval.rawNumber;
+    if (typeof v === 'number' && Number.isFinite(v)) {
+      const nextM = memoryValue - v;
+      setMemoryValue(nextM);
+      setVariables((prev) => ({ ...prev, m: nextM }));
+      showToast(`M = ${Number(nextM.toPrecision(6))}`);
+    }
+    clearModifiers();
+  }, [feedback, submittedResult, liveEval, memoryValue, showToast, clearModifiers]);
+
+  const handleMemoryClear = useCallback(() => {
+    feedback();
+    setMemoryValue(0);
+    setVariables((prev) => ({ ...prev, m: 0 }));
+    showToast('Memory cleared');
+    clearModifiers();
+  }, [feedback, showToast, clearModifiers]);
+
+  const handleStoTrigger = useCallback(() => {
+    feedback();
+    setVarPickerMode((m) => (m === 'STO' ? null : 'STO'));
+    clearModifiers();
+  }, [feedback, clearModifiers]);
+
+  const handleRclTrigger = useCallback(() => {
+    feedback();
+    setVarPickerMode((m) => (m === 'RCL' ? null : 'RCL'));
+    clearModifiers();
+  }, [feedback, clearModifiers]);
+
+  const handleCopyResult = useCallback(() => {
+    feedback();
+    const txt = (submittedResult || liveEval).display;
+    if (txt) {
+      navigator.clipboard?.writeText(txt)?.catch(() => {});
+      showToast('Copied');
+    }
+    clearModifiers();
+  }, [feedback, submittedResult, liveEval, showToast, clearModifiers]);
+
+  const handlePasteInput = useCallback(async () => {
+    feedback();
+    try {
+      const txt = await navigator.clipboard.readText();
+      if (txt) {
+        insertToken(txt.trim());
+        showToast('Pasted');
+      }
+    } catch {
+      // ignore
+    }
+    clearModifiers();
+  }, [feedback, insertToken, showToast, clearModifiers]);
+
+  const handleNavigateModule = useCallback(
+    (mod: ModuleId) => {
+      feedback();
+      clearModifiers();
+      setActiveModule(mod);
+    },
+    [feedback, clearModifiers]
+  );
+
+  const handleSendToGraph = useCallback(() => {
+    feedback();
+    const clean = expression.includes(SLOT_CHAR)
+      ? 'x^2 - 2'
+      : toPlainMathExpression(expression.trim()) || 'x^2 - 2';
+    setGraphSeedExpr(clean);
+    setActiveModule('graphing');
+  }, [feedback, expression]);
 
   const navGroups: { title: string; items: { id: ModuleId; icon: React.ReactNode }[] }[] = [
     {
@@ -951,7 +1094,7 @@ export default function App() {
         </div>
 
         {/* Top Icon Toggle Strip */}
-        <div className="grid grid-cols-4 gap-1">
+        <div className="grid grid-cols-5 gap-1">
           <button
             type="button"
             onClick={() => updateSettings({ soundEnabled: !settings.soundEnabled })}
@@ -959,6 +1102,18 @@ export default function App() {
           >
             {settings.soundEnabled ? <Volume2 className="w-4 h-4 text-indigo-500" /> : <VolumeX className="w-4 h-4 text-slate-400" />}
             <span>Sound</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              const next = !settings.hapticsEnabled;
+              updateSettings({ hapticsEnabled: next });
+              if (next) triggerVibration(settings.hapticStrength ?? 'medium');
+            }}
+            className="py-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-[#232732] flex flex-col items-center gap-1 text-[10px] font-medium cursor-pointer"
+          >
+            <Vibrate className={`w-4 h-4 ${settings.hapticsEnabled ? 'text-indigo-500' : 'text-slate-400'}`} />
+            <span>{settings.language === 'bn' ? 'ভাইব্রেট' : 'Vibrate'}</span>
           </button>
           <button
             type="button"
@@ -1267,17 +1422,32 @@ export default function App() {
                 showToast('Pasted');
               }}
               onClearAll={handleAllClear}
-              onToggleFraction={() => setShowFractionMode((v) => !v)}
-              onClearShift={() => setShiftActive(false)}
-              onClearAlpha={() => setAlphaActive(false)}
-              onClearHyp={() => setHypActive(false)}
-              onClearVarPicker={() => setVarPickerMode(null)}
+              onToggleFraction={handleToggleSD}
+              onClearShift={() => {
+                feedback();
+                setShiftActive(false);
+              }}
+              onClearAlpha={() => {
+                feedback();
+                setAlphaActive(false);
+              }}
+              onClearHyp={() => {
+                feedback();
+                setHypActive(false);
+              }}
+              onClearVarPicker={() => {
+                feedback();
+                setVarPickerMode(null);
+              }}
               onRecallMemory={() => {
                 insertToken('m');
                 showToast(`m = ${Number(memoryValue.toPrecision(6))}`);
               }}
               onCycleAngle={cycleAngleMode}
-              onOpenHistory={() => setActiveModule('history')}
+              onOpenHistory={() => {
+                feedback();
+                setActiveModule('history');
+              }}
               onResultCopied={() => showToast('Copied')}
               ansValue={ansValue}
               preAnsValue={preAnsValue}
@@ -1297,7 +1467,10 @@ export default function App() {
               <div className="flex items-center gap-1 overflow-x-auto sifi-scroll">
                 <button
                   type="button"
-                  onClick={() => setDrawerOpen(true)}
+                  onClick={() => {
+                    feedback();
+                    setDrawerOpen(true);
+                  }}
                   aria-label="Open navigation menu"
                   title="Menu"
                   className="h-7 w-9 rounded-full border border-[#0B0E14] dark:border-slate-300 bg-gradient-to-b from-[#252B3A] to-[#171B25] dark:from-[#F8FAFC] dark:to-[#D5DFEE] text-white dark:text-slate-900 flex items-center justify-center hover:brightness-110 active:scale-95 transition-all cursor-pointer shrink-0 shadow-sm"
@@ -1306,11 +1479,12 @@ export default function App() {
                 </button>
                 <button
                   type="button"
-                  onClick={() =>
+                  onClick={() => {
+                    feedback();
                     updateSettings({
                       theme: settings.theme === 'dark' ? 'light' : 'dark',
-                    })
-                  }
+                    });
+                  }}
                   title="Toggle Dark / Light Theme"
                   aria-label="Toggle Theme"
                   className="h-7 w-7 rounded-full border border-[#0B0E14] dark:border-slate-300 bg-gradient-to-b from-[#252B3A] to-[#171B25] dark:from-[#F8FAFC] dark:to-[#D5DFEE] text-white dark:text-slate-900 flex items-center justify-center hover:brightness-110 active:scale-95 transition-all cursor-pointer shrink-0 shadow-sm"
@@ -1328,7 +1502,10 @@ export default function App() {
                 </button>
                 <button
                   type="button"
-                  onClick={() => setActiveModule('constants')}
+                  onClick={() => {
+                    feedback();
+                    setActiveModule('constants');
+                  }}
                   title={t.modules.constants}
                   aria-label={t.modules.constants}
                   className="h-7 w-7 rounded-full border border-[#0B0E14] dark:border-slate-300 bg-gradient-to-b from-[#252B3A] to-[#171B25] dark:from-[#F8FAFC] dark:to-[#D5DFEE] text-white dark:text-slate-900 flex items-center justify-center hover:brightness-110 active:scale-95 transition-all cursor-pointer shrink-0 shadow-sm"
@@ -1337,7 +1514,10 @@ export default function App() {
                 </button>
                 <button
                   type="button"
-                  onClick={() => setActiveModule('settings')}
+                  onClick={() => {
+                    feedback();
+                    setActiveModule('settings');
+                  }}
                   title={t.modules.settings}
                   aria-label={t.modules.settings}
                   className="h-7 w-7 rounded-full border border-[#0B0E14] dark:border-slate-300 bg-gradient-to-b from-[#252B3A] to-[#171B25] dark:from-[#F8FAFC] dark:to-[#D5DFEE] text-white dark:text-slate-900 flex items-center justify-center hover:brightness-110 active:scale-95 transition-all cursor-pointer shrink-0 shadow-sm"
@@ -1346,7 +1526,10 @@ export default function App() {
                 </button>
                 <button
                   type="button"
-                  onClick={() => setActiveModule('converter')}
+                  onClick={() => {
+                    feedback();
+                    setActiveModule('converter');
+                  }}
                   title={t.modules.converter}
                   aria-label={t.modules.converter}
                   className="h-7 w-7 rounded-full border border-[#0B0E14] dark:border-slate-300 bg-gradient-to-b from-[#252B3A] to-[#171B25] dark:from-[#F8FAFC] dark:to-[#D5DFEE] text-white dark:text-slate-900 flex items-center justify-center hover:brightness-110 active:scale-95 transition-all cursor-pointer shrink-0 shadow-sm"
@@ -1355,7 +1538,10 @@ export default function App() {
                 </button>
                 <button
                   type="button"
-                  onClick={() => setActiveModule('graphing')}
+                  onClick={() => {
+                    feedback();
+                    setActiveModule('graphing');
+                  }}
                   title={t.modules.graphing}
                   aria-label={t.modules.graphing}
                   className="h-7 w-7 rounded-full border border-[#0B0E14] dark:border-slate-300 bg-gradient-to-b from-[#252B3A] to-[#171B25] dark:from-[#F8FAFC] dark:to-[#D5DFEE] text-white dark:text-slate-900 flex items-center justify-center hover:brightness-110 active:scale-95 transition-all cursor-pointer shrink-0 shadow-sm"
@@ -1364,7 +1550,10 @@ export default function App() {
                 </button>
                 <button
                   type="button"
-                  onClick={() => updateSettings({ language: settings.language === 'en' ? 'bn' : 'en' })}
+                  onClick={() => {
+                    feedback();
+                    updateSettings({ language: settings.language === 'en' ? 'bn' : 'en' });
+                  }}
                   title="Switch English / বাংলা"
                   className="h-7 px-2 rounded-full border border-[#0B0E14] dark:border-slate-300 bg-gradient-to-b from-[#252B3A] to-[#171B25] dark:from-[#F8FAFC] dark:to-[#D5DFEE] text-white dark:text-slate-900 flex items-center gap-1 text-[10px] font-semibold hover:brightness-110 active:scale-95 transition-all cursor-pointer shrink-0 shadow-sm"
                 >
@@ -1374,9 +1563,9 @@ export default function App() {
 
               <button
                 type="button"
-                onClick={cycleAngleMode}
+                {...instantTapProps(cycleAngleMode)}
                 title="Cycle DEG / RAD / GRAD"
-                className="h-7 px-2.5 rounded-full bg-gradient-to-b from-[#252B3A] to-[#171B25] dark:from-white dark:to-[#DCE4F0] text-white dark:text-slate-950 border border-[#0B0E14] dark:border-slate-200 font-mono text-[11px] font-bold hover:brightness-110 active:scale-95 transition-all cursor-pointer shrink-0 shadow-sm"
+                className="h-7 px-2.5 rounded-full bg-gradient-to-b from-[#252B3A] to-[#171B25] dark:from-white dark:to-[#DCE4F0] text-white dark:text-slate-950 border border-[#0B0E14] dark:border-slate-200 font-mono text-[11px] font-bold hover:brightness-110 active:scale-95 transition-transform duration-75 cursor-pointer shrink-0 shadow-sm"
               >
                 {settings.angleMode}
               </button>
@@ -1395,8 +1584,9 @@ export default function App() {
                     <button
                       key={v}
                       type="button"
-                      onClick={() => {
+                      {...instantTapProps(() => {
                         if (varPickerMode === 'STO') {
+                          feedback();
                           const val = submittedResult?.rawNumber ?? liveEval.rawNumber ?? 0;
                           setVariables((prev) => ({ ...prev, [v]: val }));
                           showToast(`Stored ${v.toUpperCase()} = ${Number(val.toPrecision(6))}`);
@@ -1404,7 +1594,7 @@ export default function App() {
                           insertToken(v);
                         }
                         setVarPickerMode(null);
-                      }}
+                      })}
                       className="px-2 py-0.5 rounded bg-white dark:bg-[#161920] border border-slate-300 dark:border-slate-700 font-mono text-[11px] font-bold hover:border-indigo-500 cursor-pointer"
                     >
                       {v.toUpperCase()}
@@ -1412,7 +1602,10 @@ export default function App() {
                   ))}
                   <button
                     type="button"
-                    onClick={() => setVarPickerMode(null)}
+                    {...instantTapProps(() => {
+                      feedback();
+                      setVarPickerMode(null);
+                    })}
                     className="px-1.5 py-0.5 text-[11px] text-slate-500 cursor-pointer"
                   >
                     ✕
@@ -1430,111 +1623,27 @@ export default function App() {
                   alphaActive={alphaActive}
                   secondActive={false}
                   hypActive={hypActive}
-                  onToggleShift={() => {
-                    feedback();
-                    setShiftActive((s) => !s);
-                    setAlphaActive(false);
-                  }}
-                  onToggleAlpha={() => {
-                    feedback();
-                    setAlphaActive((a) => !a);
-                    setShiftActive(false);
-                  }}
-                  onToggleSecond={() => {
-                    feedback();
-                    setKeypadPage(2);
-                    clearModifiers();
-                  }}
-                  onToggleHyp={() => {
-                    feedback();
-                    setHypActive((h) => !h);
-                  }}
+                  onToggleShift={handleToggleShift}
+                  onToggleAlpha={handleToggleAlpha}
+                  onToggleSecond={handleToggleSecond}
+                  onToggleHyp={handleToggleHyp}
                   onInsert={insertToken}
                   onBackspace={handleBackspace}
                   onClear={handleAllClear}
                   onAllClear={handleAllClear}
                   onEvaluate={handleEvaluate}
                   onMoveCursor={handleMoveCursor}
-                  onToggleSD={() => {
-                    feedback();
-                    setShowFractionMode((v) => !v);
-                    clearModifiers();
-                  }}
-                  onToggleEng={() => {
-                    feedback();
-                    const nextFmt = settings.numberFormat === 'ENG' ? 'NORM' : 'ENG';
-                    updateSettings({ numberFormat: nextFmt });
-                    showToast(`${nextFmt} format`);
-                    clearModifiers();
-                  }}
-                  onToggleDMS={() => {
-                    feedback();
-                    setShowDmsMode((v) => !v);
-                    clearModifiers();
-                  }}
-                  onMemoryAdd={() => {
-                    feedback();
-                    const v = submittedResult?.rawNumber ?? liveEval.rawNumber;
-                    if (typeof v === 'number' && Number.isFinite(v)) {
-                      const nextM = memoryValue + v;
-                      setMemoryValue(nextM);
-                      setVariables((prev) => ({ ...prev, m: nextM }));
-                      showToast(`M = ${Number(nextM.toPrecision(6))}`);
-                    }
-                    clearModifiers();
-                  }}
-                  onMemorySub={() => {
-                    feedback();
-                    const v = submittedResult?.rawNumber ?? liveEval.rawNumber;
-                    if (typeof v === 'number' && Number.isFinite(v)) {
-                      const nextM = memoryValue - v;
-                      setMemoryValue(nextM);
-                      setVariables((prev) => ({ ...prev, m: nextM }));
-                      showToast(`M = ${Number(nextM.toPrecision(6))}`);
-                    }
-                    clearModifiers();
-                  }}
-                  onMemoryClear={() => {
-                    feedback();
-                    setMemoryValue(0);
-                    setVariables((prev) => ({ ...prev, m: 0 }));
-                    showToast('Memory cleared');
-                    clearModifiers();
-                  }}
-                  onStoTrigger={() => {
-                    feedback();
-                    setVarPickerMode((m) => (m === 'STO' ? null : 'STO'));
-                    clearModifiers();
-                  }}
-                  onRclTrigger={() => {
-                    feedback();
-                    setVarPickerMode((m) => (m === 'RCL' ? null : 'RCL'));
-                    clearModifiers();
-                  }}
-                  onCopyResult={() => {
-                    const txt = (submittedResult || liveEval).display;
-                    if (txt) {
-                      navigator.clipboard?.writeText(txt)?.catch(() => {});
-                      showToast('Copied');
-                    }
-                    clearModifiers();
-                  }}
-                  onPasteInput={async () => {
-                    try {
-                      const txt = await navigator.clipboard.readText();
-                      if (txt) {
-                        insertToken(txt.trim());
-                        showToast('Pasted');
-                      }
-                    } catch {
-                      // ignore
-                    }
-                    clearModifiers();
-                  }}
-                  onNavigateModule={(mod) => {
-                    clearModifiers();
-                    setActiveModule(mod);
-                  }}
+                  onToggleSD={handleToggleSD}
+                  onToggleEng={handleToggleEng}
+                  onToggleDMS={handleToggleDMS}
+                  onMemoryAdd={handleMemoryAdd}
+                  onMemorySub={handleMemorySub}
+                  onMemoryClear={handleMemoryClear}
+                  onStoTrigger={handleStoTrigger}
+                  onRclTrigger={handleRclTrigger}
+                  onCopyResult={handleCopyResult}
+                  onPasteInput={handlePasteInput}
+                  onNavigateModule={handleNavigateModule}
                   onCycleAngle={cycleAngleMode}
                   onFactorInteger={handleFactorInteger}
                 />
@@ -1542,38 +1651,17 @@ export default function App() {
                 <SecondPageKeypad
                   shiftActive={shiftActive}
                   alphaActive={alphaActive}
-                  onToggleShift={() => {
-                    feedback();
-                    setShiftActive((s) => !s);
-                    setAlphaActive(false);
-                  }}
-                  onToggleAlpha={() => {
-                    feedback();
-                    setAlphaActive((a) => !a);
-                    setShiftActive(false);
-                  }}
-                  onSwitchToFirstPage={() => {
-                    feedback();
-                    setKeypadPage(1);
-                    clearModifiers();
-                  }}
+                  onToggleShift={handleToggleShift}
+                  onToggleAlpha={handleToggleAlpha}
+                  onSwitchToFirstPage={handleSwitchToFirstPage}
                   onInsert={insertToken}
-                  onMoveCursor={(dir) => handleMoveCursor(dir)}
+                  onMoveCursor={handleMoveCursor}
                   onBackspace={handleBackspace}
                   onClear={handleAllClear}
                   onEvaluate={handleEvaluate}
                   onRunCasInline={handleRunCasInline}
-                  onSendToGraph={() => {
-                    const clean = expression.includes(SLOT_CHAR)
-                      ? 'x^2 - 2'
-                      : toPlainMathExpression(expression.trim()) || 'x^2 - 2';
-                    setGraphSeedExpr(clean);
-                    setActiveModule('graphing');
-                  }}
-                  onNavigateModule={(mod) => {
-                    clearModifiers();
-                    setActiveModule(mod);
-                  }}
+                  onSendToGraph={handleSendToGraph}
+                  onNavigateModule={handleNavigateModule}
                 />
               )}
             </div>

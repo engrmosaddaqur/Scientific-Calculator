@@ -20,6 +20,7 @@ import {
   CalculatorSettings,
   CustomConstant,
   DisplaySkin,
+  HapticStrength,
   HistoryEntry,
   LanguageCode,
   ModuleId,
@@ -27,6 +28,7 @@ import {
   ThemePreference,
 } from '../types/calculator';
 import { TRANSLATIONS } from '../i18n/translations';
+import { triggerVibration } from '../utils/feedback';
 
 export const ConstantsModule: React.FC<{
   language: LanguageCode;
@@ -957,24 +959,90 @@ export const SettingsModule: React.FC<{
         <div className="text-xs font-semibold uppercase tracking-wider text-indigo-500">
           {t.settings.feedback}
         </div>
-        <label className="flex items-center justify-between cursor-pointer">
+
+        <div className="space-y-3">
+          <div className="flex items-center justify-between gap-3">
+            <div>
+              <div className="text-sm font-medium">{t.settings.hapticFeedback}</div>
+              <div className="text-xs text-slate-500 dark:text-slate-400">{t.settings.hapticDesc}</div>
+            </div>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={settings.hapticsEnabled}
+              aria-label={t.settings.hapticFeedback}
+              onClick={() => {
+                const next = !settings.hapticsEnabled;
+                onUpdate({ hapticsEnabled: next });
+                if (next) {
+                  triggerVibration(settings.hapticStrength ?? 'medium');
+                }
+              }}
+              className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${
+                settings.hapticsEnabled ? 'bg-indigo-600' : 'bg-slate-300 dark:bg-slate-700'
+              }`}
+            >
+              <span
+                className={`inline-block h-4 w-4 transform rounded-full bg-white shadow transition-transform ${
+                  settings.hapticsEnabled ? 'translate-x-6' : 'translate-x-1'
+                }`}
+              />
+            </button>
+          </div>
+
+          {settings.hapticsEnabled && (
+            <div className="flex flex-wrap items-center justify-between gap-3 pl-2 border-l-2 border-indigo-500/40">
+              <span className="text-xs font-medium text-slate-600 dark:text-slate-300">
+                {t.settings.hapticStrength}
+              </span>
+              <div className="flex gap-1 p-1 rounded-lg bg-slate-100 dark:bg-[#0D0F13] border border-slate-200 dark:border-slate-800">
+                {(
+                  [
+                    ['light', t.settings.hapticLight],
+                    ['medium', t.settings.hapticMedium],
+                    ['strong', t.settings.hapticStrong],
+                  ] as [HapticStrength, string][]
+                ).map(([lvl, label]) => (
+                  <button
+                    key={lvl}
+                    type="button"
+                    onClick={() => {
+                      onUpdate({ hapticStrength: lvl });
+                      triggerVibration(lvl);
+                    }}
+                    className={`px-3 py-1 rounded-md text-xs font-medium cursor-pointer ${
+                      (settings.hapticStrength ?? 'medium') === lvl
+                        ? 'bg-indigo-600 text-white'
+                        : 'text-slate-500 hover:text-slate-900 dark:hover:text-slate-200'
+                    }`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+
+        <div className="flex items-center justify-between gap-3">
           <span className="text-sm font-medium">{t.settings.buttonSound}</span>
-          <input
-            type="checkbox"
-            checked={settings.soundEnabled}
-            onChange={(e) => onUpdate({ soundEnabled: e.target.checked })}
-            className="w-4 h-4 accent-indigo-600"
-          />
-        </label>
-        <label className="flex items-center justify-between cursor-pointer">
-          <span className="text-sm font-medium">{t.settings.hapticFeedback}</span>
-          <input
-            type="checkbox"
-            checked={settings.hapticsEnabled}
-            onChange={(e) => onUpdate({ hapticsEnabled: e.target.checked })}
-            className="w-4 h-4 accent-indigo-600"
-          />
-        </label>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={settings.soundEnabled}
+            aria-label={t.settings.buttonSound}
+            onClick={() => onUpdate({ soundEnabled: !settings.soundEnabled })}
+            className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${
+              settings.soundEnabled ? 'bg-indigo-600' : 'bg-slate-300 dark:bg-slate-700'
+            }`}
+          >
+            <span
+              className={`inline-block h-4 w-4 transform rounded-full bg-white shadow transition-transform ${
+                settings.soundEnabled ? 'translate-x-6' : 'translate-x-1'
+              }`}
+            />
+          </button>
+        </div>
 
         <div className="pt-3 border-t border-slate-200 dark:border-slate-800 flex flex-wrap gap-3">
           <button

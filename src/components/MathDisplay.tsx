@@ -13,6 +13,7 @@ import {
   matchTemplateAt,
   snapCursorPos,
 } from '../engine/mathTemplates';
+import { instantTapProps } from '../utils/instantTap';
 
 interface MathDisplayProps {
   expression: string;
@@ -627,7 +628,7 @@ export const MathDisplay: React.FC<MathDisplayProps> = ({
         <div className="flex items-center gap-2 overflow-x-auto whitespace-nowrap">
           <button
             type="button"
-            onClick={shiftActive ? onClearShift : undefined}
+            {...instantTapProps(shiftActive ? onClearShift : undefined)}
             title={shiftActive ? 'Click to cancel SHIFT' : 'SHIFT modifier'}
             className={`${shiftActive ? 'text-amber-600 dark:text-[#F4C430] font-bold cursor-pointer hover:underline' : 'text-slate-400 dark:text-slate-600 cursor-default'}`}
           >
@@ -635,7 +636,7 @@ export const MathDisplay: React.FC<MathDisplayProps> = ({
           </button>
           <button
             type="button"
-            onClick={alphaActive ? onClearAlpha : undefined}
+            {...instantTapProps(alphaActive ? onClearAlpha : undefined)}
             title={alphaActive ? 'Click to cancel ALPHA' : 'ALPHA modifier'}
             className={`${alphaActive ? 'text-indigo-600 dark:text-[#A5B4FC] font-bold cursor-pointer hover:underline' : 'text-slate-400 dark:text-slate-600 cursor-default'}`}
           >
@@ -644,7 +645,7 @@ export const MathDisplay: React.FC<MathDisplayProps> = ({
           <span className={secondActive ? 'text-cyan-600 dark:text-cyan-400 font-bold' : 'text-slate-400 dark:text-slate-600'}>2ND</span>
           <button
             type="button"
-            onClick={hypActive ? onClearHyp : undefined}
+            {...instantTapProps(hypActive ? onClearHyp : undefined)}
             title={hypActive ? 'Click to cancel HYP' : 'Hyperbolic trig mode'}
             className={`${hypActive ? 'text-emerald-600 dark:text-emerald-400 font-bold cursor-pointer hover:underline' : 'text-slate-400 dark:text-slate-600 cursor-default'}`}
           >
@@ -652,7 +653,7 @@ export const MathDisplay: React.FC<MathDisplayProps> = ({
           </button>
           <button
             type="button"
-            onClick={stoMode ? onClearVarPicker : undefined}
+            {...instantTapProps(stoMode ? onClearVarPicker : undefined)}
             title={stoMode ? 'Click to cancel STO' : 'Store variable mode'}
             className={`${stoMode ? 'text-amber-600 font-bold cursor-pointer hover:underline' : 'text-slate-400 dark:text-slate-600 cursor-default'}`}
           >
@@ -660,7 +661,7 @@ export const MathDisplay: React.FC<MathDisplayProps> = ({
           </button>
           <button
             type="button"
-            onClick={rclMode ? onClearVarPicker : undefined}
+            {...instantTapProps(rclMode ? onClearVarPicker : undefined)}
             title={rclMode ? 'Click to cancel RCL' : 'Recall variable mode'}
             className={`${rclMode ? 'text-indigo-600 font-bold cursor-pointer hover:underline' : 'text-slate-400 dark:text-slate-600 cursor-default'}`}
           >
@@ -669,7 +670,7 @@ export const MathDisplay: React.FC<MathDisplayProps> = ({
           {Math.abs(memoryValue) > 1e-12 && (
             <button
               type="button"
-              onClick={onRecallMemory}
+              {...instantTapProps(onRecallMemory)}
               title={`Memory M = ${Number(memoryValue.toPrecision(8))} (click to insert m)`}
               className="text-sky-600 dark:text-sky-400 font-bold cursor-pointer hover:underline"
             >
@@ -679,7 +680,7 @@ export const MathDisplay: React.FC<MathDisplayProps> = ({
           {historyBrowseStatus && (
             <button
               type="button"
-              onClick={onOpenHistory}
+              {...instantTapProps(onOpenHistory)}
               title={`Browsing calculation ${historyBrowseStatus.index + 1} of ${historyBrowseStatus.total} (▲/▼ to step, tap to open full history)`}
               className="text-indigo-600 dark:text-emerald-400 font-bold cursor-pointer hover:underline"
             >
@@ -692,7 +693,7 @@ export const MathDisplay: React.FC<MathDisplayProps> = ({
           <span>MATH</span>
           <button
             type="button"
-            onClick={onToggleFraction}
+            {...instantTapProps(onToggleFraction)}
             title="Toggle Fraction / Decimal display (S⇄D)"
             className="cursor-pointer hover:text-indigo-600 dark:hover:text-indigo-300"
           >
@@ -700,7 +701,7 @@ export const MathDisplay: React.FC<MathDisplayProps> = ({
           </button>
           <button
             type="button"
-            onClick={onCycleAngle}
+            {...instantTapProps(onCycleAngle)}
             title="Click to cycle DEG / RAD / GRAD"
             className="font-bold text-slate-900 dark:text-white cursor-pointer hover:text-indigo-600 dark:hover:text-indigo-300"
           >
@@ -724,7 +725,7 @@ export const MathDisplay: React.FC<MathDisplayProps> = ({
             {canUndo && (
               <button
                 type="button"
-                onClick={onUndo}
+                {...instantTapProps(onUndo)}
                 title="Undo last edit (Ctrl+Z)"
                 aria-label="Undo last edit"
                 className={`min-h-[30px] min-w-[30px] flex items-center justify-center rounded-lg transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${
@@ -740,7 +741,7 @@ export const MathDisplay: React.FC<MathDisplayProps> = ({
             )}
             <button
               type="button"
-              onClick={() => setMenuOpen((v) => !v)}
+              {...instantTapProps(() => setMenuOpen((v) => !v))}
               aria-label="Display options"
               title="Copy, Paste, Undo & Quick History"
               className={`min-h-[30px] min-w-[30px] flex items-center justify-center rounded-lg transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${

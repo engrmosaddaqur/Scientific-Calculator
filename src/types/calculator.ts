@@ -21,6 +21,7 @@ export type ThemePreference = 'dark' | 'light' | 'system';
 export type DisplaySkin = 'classic-lcd' | 'oled-dark' | 'paper-light';
 export type NumberFormatMode = 'NORM' | 'FIX' | 'SCI' | 'ENG';
 export type LanguageCode = 'en' | 'bn';
+export type HapticStrength = 'light' | 'medium' | 'strong';
 
 export interface CalculatorSettings {
   theme: ThemePreference;
@@ -31,6 +32,7 @@ export interface CalculatorSettings {
   thousandsSeparator: boolean;
   soundEnabled: boolean;
   hapticsEnabled: boolean;
+  hapticStrength: HapticStrength;
   language: LanguageCode;
   fractionDefault: boolean;
 }
