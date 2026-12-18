@@ -254,7 +254,9 @@ export function preprocessExpression(raw: string): string {
   // 2) ) followed by (, [, number, or letter
   s = s.replace(/\)\s*(?=(\(|\[))/g, ')*');
   s = s.replace(/\)\s*(?=[0-9a-zA-Z_])/g, ')*');
-  // 3) pi or Ans followed by ( or number
+  // 3) single-letter variable followed by ( (e.g. x(x+1), a(b+c))
+  s = s.replace(/(?<![a-zA-Z0-9_])([a-zA-Z])\s*(?=\()/g, '$1*');
+  // 4) pi or Ans followed by ( or number
   s = s.replace(/\b(pi|Ans|PreAns)\s*(?=[0-9(])/g, '$1*');
 
   return s;
@@ -619,6 +621,317 @@ export function evaluateScalar(
   throw new Error('Result is not a real scalar');
 }
 
+const BUILTIN_IDENTIFIERS = new Set([
+  'sin', 'cos', 'tan', 'cot', 'sec', 'csc',
+  'asin', 'acos', 'atan', 'acot',
+  'sinh', 'cosh', 'tanh', 'asinh', 'acosh', 'atanh',
+  'log10', 'log', 'logBase', 'sqrt', 'cbrt', 'nroot',
+  'abs', 'ceil', 'floor', 'round', 'sign', 'gamma', 'erf',
+  'factorial', 'gcd', 'lcm', 'nPr', 'nCr', 'mod', 'ran', 'ranInt',
+  'dms', 'pol', 'rec', 'det', 'inv', 'transpose', 'trace', 'rank', 'rref',
+  'dot', 'cross', 'sum', 'mean', 'median', 'min', 'max', 'std', 'exp',
+  'pi', 'e', 'phi', 'i', 'Ans', 'PreAns', 'ans', 'preans',
+  'Infinity', 'NaN', 'true', 'false', 'and', 'or', 'xor', 'not',
+]);
+
+function splitTopLevelEquals(expr: string): string[] | null {
+  const parts: string[] = [];
+  let depthParen = 0;
+  let depthBracket = 0;
+  let start = 0;
+
+  for (let i = 0; i < expr.length; i++) {
+    const ch = expr[i];
+    if (ch === '(') depthParen++;
+    else if (ch === ')') depthParen--;
+    else if (ch === '[') depthBracket++;
+    else if (ch === ']') depthBracket--;
+    else if (ch === '=' && depthParen === 0 && depthBracket === 0) {
+      const prev = expr[i - 1] || '';
+      const next = expr[i + 1] || '';
+      if (prev === '=' || prev === '!' || prev === '<' || prev === '>' || prev === ':' || next === '=') {
+        continue;
+      }
+      parts.push(expr.slice(start, i));
+      start = i + 1;
+    }
+  }
+
+  if (parts.length === 0) return null;
+  parts.push(expr.slice(start));
+  return parts;
+}
+
+function extractUnknownVariables(preExpr: string): string[] {
+  const found: string[] = [];
+  const matches = preExpr.matchAll(/\b([a-zA-Z][a-zA-Z0-9_]*)\b/g);
+  for (const m of matches) {
+    const id = m[1];
+    if (!BUILTIN_IDENTIFIERS.has(id) && !found.includes(id)) {
+      found.push(id);
+    }
+  }
+  return found;
+}
+
+function solveTopLevelEquation(
+  lhsRaw: string,
+  rhsRaw: string,
+  options: {
+    angleMode: AngleMode;
+    precision: number;
+    numberFormat: NumberFormatMode;
+    thousandsSeparator: boolean;
+    variables: VariableMap;
+    ans: number;
+    preAns: number;
+  }
+): EvalResult {
+  const lhsTrim = lhsRaw.trim();
+  const rhsTrim = rhsRaw.trim();
+  if (!lhsTrim || !rhsTrim) {
+    return { ok: false, display: '', error: 'Syntax Error: Incomplete equation' };
+  }
+
+  const balanceSide = (s: string): string => {
+    let bal = 0;
+    for (const ch of s) {
+      if (ch === '(') bal++;
+      if (ch === ')') bal--;
+      if (bal < 0) throw new Error('Unmatched )');
+    }
+    return bal > 0 ? s + ')'.repeat(bal) : s;
+  };
+
+  const lhsExpanded = evaluateSpecialInline(
+    balanceSide(lhsTrim),
+    options.angleMode,
+    options.variables,
+    options.ans,
+    options.preAns
+  );
+  const rhsExpanded = evaluateSpecialInline(
+    balanceSide(rhsTrim),
+    options.angleMode,
+    options.variables,
+    options.ans,
+    options.preAns
+  );
+
+  const preLhs = preprocessExpression(lhsExpanded);
+  const preRhs = preprocessExpression(rhsExpanded);
+  const baseScope = buildScope(options.angleMode, options.variables, options.ans, options.preAns);
+
+  const lhsVars = extractUnknownVariables(preLhs);
+  const rhsVars = extractUnknownVariables(preRhs);
+  const allVars = Array.from(new Set([...lhsVars, ...rhsVars]));
+
+  // Case 1: No algebraic unknowns (e.g. 3/9 = 1/3) -> evaluate equality check
+  if (allVars.length === 0) {
+    const lVal = math.compile(preLhs).evaluate(baseScope);
+    const rVal = math.compile(preRhs).evaluate(baseScope);
+    if (typeof lVal === 'number' && typeof rVal === 'number') {
+      const equal =
+        (Number.isNaN(lVal) && Number.isNaN(rVal)) ||
+        Math.abs(lVal - rVal) <= 1e-10 * Math.max(1, Math.abs(lVal), Math.abs(rVal));
+      return { ok: true, display: equal ? 'True' : 'False' };
+    }
+    return { ok: true, display: Boolean(math.deepEqual(lVal, rVal)) ? 'True' : 'False' };
+  }
+
+  // Pick unknown variable to solve for:
+  // - Single unknown: solve for that variable (even if it has a default in variables, e.g. 3/9 = a/6)
+  // - Assignment-like `var = expr(otherVars)` where lhs var is absent from rhs: compute rhs directly
+  // - Multi-variable with `x`: solve for `x` using stored parameter values; otherwise solve for first unknown
+  const isSingleLhsVar = /^[a-zA-Z][a-zA-Z0-9_]*$/.test(preLhs.trim());
+  if (isSingleLhsVar && !rhsVars.includes(preLhs.trim())) {
+    const targetVar = preLhs.trim();
+    const rVal = math.compile(preRhs).evaluate(baseScope);
+    if (typeof rVal === 'number' && Number.isFinite(rVal)) {
+      const clean = Math.abs(rVal) < 1e-14 ? 0 : rVal;
+      const fracs = formatFractionStrings(clean);
+      return {
+        ok: true,
+        display: `${targetVar} = ${formatNumber(clean, options.precision, options.numberFormat, options.thousandsSeparator)}`,
+        rawNumber: clean,
+        fractionStr: fracs.fraction,
+        mixedFractionStr: fracs.mixed,
+        dmsStr: toDMS(clean),
+      };
+    }
+  }
+
+  const solveVar =
+    allVars.length === 1
+      ? allVars[0]
+      : allVars.includes('x')
+        ? 'x'
+        : allVars[0];
+
+  const compiledDiff = math.compile(`(${preLhs}) - (${preRhs})`);
+  const evalResidual = (v: number): number => {
+    try {
+      const res = compiledDiff.evaluate({ ...baseScope, [solveVar]: v });
+      return typeof res === 'number' ? res : NaN;
+    } catch {
+      return NaN;
+    }
+  };
+
+  const formatSingleRoot = (rootVal: number): EvalResult => {
+    const clean = Math.abs(rootVal) < 1e-13 ? 0 : rootVal;
+    const displayNum = formatNumber(
+      clean,
+      options.precision,
+      options.numberFormat,
+      options.thousandsSeparator
+    );
+    const fracs = formatFractionStrings(clean);
+    return {
+      ok: true,
+      display: `${solveVar} = ${displayNum}`,
+      rawNumber: clean,
+      fractionStr: fracs.fraction,
+      mixedFractionStr: fracs.mixed,
+      dmsStr: toDMS(clean),
+    };
+  };
+
+  // Fast exact linear check (handles 3/9 = a/6, 2x + 3 = 7, etc. cleanly at full precision)
+  const y0 = evalResidual(0);
+  const y1 = evalResidual(1);
+  const ym1 = evalResidual(-1);
+  const y2 = evalResidual(2.37);
+  if (
+    Number.isFinite(y0) &&
+    Number.isFinite(y1) &&
+    Number.isFinite(ym1) &&
+    Number.isFinite(y2)
+  ) {
+    const slope1 = y1 - y0;
+    const slope2 = y0 - ym1;
+    const slope3 = (y2 - y0) / 2.37;
+    const scale = Math.max(1, Math.abs(slope1), Math.abs(y0));
+    if (
+      Math.abs(slope1 - slope2) < 1e-9 * scale &&
+      Math.abs(slope1 - slope3) < 1e-9 * scale
+    ) {
+      if (Math.abs(slope1) < 1e-12) {
+        return Math.abs(y0) < 1e-10
+          ? { ok: true, display: `Identity (all ${solveVar})` }
+          : { ok: false, display: '', error: `No solution for ${solveVar}` };
+      }
+      const root = -y0 / slope1;
+      const check = evalResidual(root);
+      if (Number.isFinite(check) && Math.abs(check) < 1e-7 * Math.max(1, Math.abs(y0))) {
+        return formatSingleRoot(root);
+      }
+    }
+  }
+
+  // General root finding: dense scan + bisection refinement + secant for tangent roots
+  const roots: number[] = [];
+  const pushRoot = (r: number) => {
+    const clean = Math.abs(r) < 1e-12 ? 0 : r;
+    const residual = evalResidual(clean);
+    if (!Number.isFinite(residual) || Math.abs(residual) > 1e-5) return;
+    if (!roots.some((existing) => Math.abs(existing - clean) < 1e-5)) {
+      roots.push(clean);
+    }
+  };
+
+  const grid: number[] = [-1000, -500, -250, -100, -50, -25];
+  for (let x = -15; x <= 15; x += 0.25) grid.push(Number(x.toFixed(4)));
+  grid.push(25, 50, 100, 250, 500, 1000);
+  // Extra positive-side seeds close to 0 for log(a), 1/a, sqrt(a)
+  for (const tiny of [0.001, 0.01, 0.05, 0.1, 0.5]) {
+    if (!grid.includes(tiny)) grid.push(tiny);
+  }
+  grid.sort((a, b) => a - b);
+
+  let prevX = grid[0];
+  let prevY = evalResidual(prevX);
+  for (let idx = 1; idx < grid.length; idx++) {
+    const x = grid[idx];
+    const y = evalResidual(x);
+    if (Number.isFinite(y) && Math.abs(y) < 1e-11) {
+      pushRoot(x);
+    } else if (Number.isFinite(prevY) && Number.isFinite(y) && prevY * y < 0) {
+      let a = prevX;
+      let b = x;
+      let fa = prevY;
+      for (let iter = 0; iter < 64; iter++) {
+        const mid = 0.5 * (a + b);
+        const fm = evalResidual(mid);
+        if (!Number.isFinite(fm)) break;
+        if (Math.abs(fm) < 1e-13 || Math.abs(b - a) < 1e-13) {
+          a = mid;
+          b = mid;
+          break;
+        }
+        if (fa * fm <= 0) {
+          b = mid;
+        } else {
+          a = mid;
+          fa = fm;
+        }
+      }
+      const cand = 0.5 * (a + b);
+      // Guard against vertical asymptote pole crossings (e.g. 1/a jumping across a = 0)
+      if (Math.abs(evalResidual(cand)) < 1e-5) {
+        pushRoot(cand);
+      }
+    }
+    prevX = x;
+    prevY = y;
+  }
+
+  // Numerical Secant / Newton fallback for even-multiplicity tangent roots like (x-3)^2 = 0
+  if (roots.length === 0) {
+    for (const seed of [0, 1, -1, 2, -2, 5, -5, 10, -10]) {
+      let x = seed;
+      for (let iter = 0; iter < 40; iter++) {
+        const fx = evalResidual(x);
+        if (!Number.isFinite(fx)) break;
+        if (Math.abs(fx) < 1e-11) {
+          pushRoot(x);
+          break;
+        }
+        const h = 1e-6 * Math.max(1, Math.abs(x));
+        const fp = evalResidual(x + h);
+        const fm = evalResidual(x - h);
+        const df = (fp - fm) / (2 * h);
+        if (!Number.isFinite(df) || Math.abs(df) < 1e-13) break;
+        const next = x - fx / df;
+        if (!Number.isFinite(next) || Math.abs(next) > 1e8) break;
+        x = next;
+      }
+    }
+  }
+
+  if (roots.length === 0) {
+    return { ok: false, display: '', error: `No real solution for ${solveVar}` };
+  }
+
+  roots.sort((a, b) => a - b);
+  if (roots.length === 1) {
+    return formatSingleRoot(roots[0]);
+  }
+
+  const formattedList = roots
+    .slice(0, 4)
+    .map(
+      (r, idx) =>
+        `${solveVar}${idx + 1} = ${formatNumber(r, Math.min(options.precision, 8), options.numberFormat, options.thousandsSeparator)}`
+    )
+    .join(', ');
+  return {
+    ok: true,
+    display: formattedList,
+    rawNumber: roots[0],
+  };
+}
+
 export function evaluateExpression(
   rawExpression: string,
   options: {
@@ -641,6 +954,15 @@ export function evaluateExpression(
 
   try {
     const plainExpr = toPlainMathExpression(trimmed);
+
+    // Handle algebraic equations and equality checks entered via '=' (e.g. 3/9 = a/6)
+    const eqParts = splitTopLevelEquals(plainExpr);
+    if (eqParts) {
+      if (eqParts.length > 2) {
+        return { ok: false, display: '', error: 'Syntax Error: Multiple = signs' };
+      }
+      return solveTopLevelEquation(eqParts[0], eqParts[1], options);
+    }
 
     // Check for balanced parentheses
     let bal = 0;

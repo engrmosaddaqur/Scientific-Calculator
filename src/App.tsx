@@ -1514,7 +1514,7 @@ export default function App() {
                   onCopyResult={() => {
                     const txt = (submittedResult || liveEval).display;
                     if (txt) {
-                      navigator.clipboard?.writeText(txt);
+                      navigator.clipboard?.writeText(txt)?.catch(() => {});
                       showToast('Copied');
                     }
                     clearModifiers();

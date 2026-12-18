@@ -108,7 +108,7 @@ export const ConstantsModule: React.FC<{
               <button
                 type="button"
                 onClick={() => {
-                  navigator.clipboard?.writeText(c.value);
+                  navigator.clipboard?.writeText(c.value)?.catch(() => {});
                   setCopiedId(c.id);
                   setTimeout(() => setCopiedId(null), 1200);
                 }}

@@ -417,20 +417,59 @@ export function runCasOperation(
       // Handle lhs = rhs, lhs == rhs, or expr = 0
       const parts = expr.split(/==|=/);
       const targetExpr = parts.length === 2 ? `(${parts[0]}) - (${parts[1]})` : expr;
-      const poly = extractPolynomialCoeffs(targetExpr, variable);
+      const preTarget = preprocessExpression(targetExpr);
+      let solveVar = variable;
+      if (!new RegExp(`\\b${solveVar}\\b`).test(preTarget)) {
+        const reserved = new Set([
+          'sin', 'cos', 'tan', 'cot', 'sec', 'csc', 'asin', 'acos', 'atan', 'acot',
+          'sinh', 'cosh', 'tanh', 'asinh', 'acosh', 'atanh', 'log10', 'log', 'logBase',
+          'sqrt', 'cbrt', 'nroot', 'abs', 'ceil', 'floor', 'round', 'sign', 'gamma',
+          'erf', 'factorial', 'gcd', 'lcm', 'nPr', 'nCr', 'mod', 'exp', 'pi', 'e', 'phi', 'i',
+        ]);
+        const ids = Array.from(preTarget.matchAll(/\b([a-zA-Z][a-zA-Z0-9_]*)\b/g)).map((m) => m[1]);
+        const detected = ids.find((id) => !reserved.has(id));
+        if (detected) solveVar = detected;
+      }
+      const compiledTarget = math.compile(preTarget);
+      let derivTarget: math.EvalFunction | null = null;
+      try {
+        derivTarget = math.derivative(preTarget, solveVar).compile();
+      } catch {
+        derivTarget = null;
+      }
+      const polishRoot = (seed: number): number => {
+        let val = seed;
+        if (derivTarget) {
+          for (let i = 0; i < 4; i++) {
+            try {
+              const fx = Number(compiledTarget.evaluate({ [solveVar]: val, pi: Math.PI, e: Math.E }));
+              const dfx = Number(derivTarget.evaluate({ [solveVar]: val, pi: Math.PI, e: Math.E }));
+              if (!Number.isFinite(fx) || !Number.isFinite(dfx) || Math.abs(dfx) < 1e-14) break;
+              val = val - fx / dfx;
+            } catch {
+              break;
+            }
+          }
+        }
+        const snapped = Math.round(val);
+        if (Math.abs(val - snapped) < 1e-10) return snapped;
+        return Number(val.toPrecision(10));
+      };
+
+      const poly = extractPolynomialCoeffs(targetExpr, solveVar);
       if (poly) {
         const c = [...poly];
         while (c.length > 1 && Math.abs(c[c.length - 1]) < 1e-9) c.pop();
         if (c.length === 2) {
-          const root = -c[0] / c[1];
+          const root = polishRoot(-c[0] / c[1]);
           return {
             ok: true,
             operation,
-            symbolic: `${variable} = ${Number(root.toPrecision(10))}`,
-            numerical: String(Number(root.toPrecision(10))),
+            symbolic: `${solveVar} = ${root}`,
+            numerical: String(root),
             steps: [
-              `Standard form: ${formatPolynomial(c, variable)} = 0`,
-              `${variable} = -(${c[0]}) / (${c[1]}) = ${Number(root.toPrecision(10))}`,
+              `Standard form: ${formatPolynomial(c, solveVar)} = 0`,
+              `${solveVar} = -(${c[0]}) / (${c[1]}) = ${root}`,
             ],
           };
         }
@@ -438,16 +477,16 @@ export function runCasOperation(
           const [c0, c1, c2] = c;
           const disc = c1 * c1 - 4 * c2 * c0;
           if (disc >= 0) {
-            const r1 = (-c1 + Math.sqrt(disc)) / (2 * c2);
-            const r2 = (-c1 - Math.sqrt(disc)) / (2 * c2);
+            const r1 = polishRoot((-c1 + Math.sqrt(disc)) / (2 * c2));
+            const r2 = polishRoot((-c1 - Math.sqrt(disc)) / (2 * c2));
             return {
               ok: true,
               operation,
-              symbolic: `${variable}₁ = ${Number(r1.toPrecision(8))},  ${variable}₂ = ${Number(r2.toPrecision(8))}`,
+              symbolic: `${solveVar}₁ = ${r1},  ${solveVar}₂ = ${r2}`,
               steps: [
-                `Quadratic equation: ${formatPolynomial(c, variable)} = 0`,
+                `Quadratic equation: ${formatPolynomial(c, solveVar)} = 0`,
                 `Discriminant Δ = b² - 4ac = ${Number(disc.toPrecision(8))}`,
-                `Roots: ${Number(r1.toPrecision(8))}, ${Number(r2.toPrecision(8))}`,
+                `Roots: ${r1}, ${r2}`,
               ],
             };
           } else {
@@ -456,9 +495,9 @@ export function runCasOperation(
             return {
               ok: true,
               operation,
-              symbolic: `${variable} = ${Number(re.toPrecision(6))} ± ${Number(im.toPrecision(6))}i`,
+              symbolic: `${solveVar} = ${Number(re.toPrecision(6))} ± ${Number(im.toPrecision(6))}i`,
               steps: [
-                `Quadratic equation: ${formatPolynomial(c, variable)} = 0`,
+                `Quadratic equation: ${formatPolynomial(c, solveVar)} = 0`,
                 `Discriminant Δ = ${Number(disc.toPrecision(8))} < 0 (Complex conjugate roots)`,
               ],
             };
@@ -469,18 +508,18 @@ export function runCasOperation(
       // Numerical Newton-Raphson multi-start
       const preT = preprocessExpression(targetExpr);
       const compiled = math.compile(preT);
-      const deriv = math.derivative(preT, variable).compile();
+      const deriv = math.derivative(preT, solveVar).compile();
       const roots: number[] = [];
       for (const seed of [-10, -3, -1, 0, 0.5, 1, 3, 10]) {
         let x = seed;
         for (let iter = 0; iter < 40; iter++) {
-          const fx = Number(compiled.evaluate({ [variable]: x, pi: Math.PI, e: Math.E }));
-          const dfx = Number(deriv.evaluate({ [variable]: x, pi: Math.PI, e: Math.E }));
+          const fx = Number(compiled.evaluate({ [solveVar]: x, pi: Math.PI, e: Math.E }));
+          const dfx = Number(deriv.evaluate({ [solveVar]: x, pi: Math.PI, e: Math.E }));
           if (!Number.isFinite(fx) || !Number.isFinite(dfx) || Math.abs(dfx) < 1e-12) break;
           const next = x - fx / dfx;
           if (Math.abs(next - x) < 1e-10) {
             x = next;
-            if (Math.abs(Number(compiled.evaluate({ [variable]: x, pi: Math.PI, e: Math.E }))) < 1e-6) {
+            if (Math.abs(Number(compiled.evaluate({ [solveVar]: x, pi: Math.PI, e: Math.E }))) < 1e-6) {
               if (!roots.some((r) => Math.abs(r - x) < 1e-5)) roots.push(x);
             }
             break;
@@ -489,7 +528,7 @@ export function runCasOperation(
         }
       }
       if (roots.length > 0) {
-        const sorted = roots.sort((a, b) => a - b).map((r) => `${variable} ≈ ${Number(r.toPrecision(8))}`);
+        const sorted = roots.sort((a, b) => a - b).map((r) => `${solveVar} ≈ ${Number(r.toPrecision(8))}`);
         return {
           ok: true,
           operation,

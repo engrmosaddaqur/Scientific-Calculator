@@ -914,7 +914,7 @@ export const MathDisplay: React.FC<MathDisplayProps> = ({
           {displayOutputText !== '' && (
             <div className="shrink-0 mt-1.5 pt-1.5 border-t border-black/10 dark:border-white/10 flex items-end justify-end">
               {isVisibleError ? (
-                <div className="font-mono text-rose-600 dark:text-rose-400 text-base sm:text-lg font-semibold text-right truncate max-w-full">
+                <div className="font-mono text-rose-600 dark:text-rose-400 text-xs sm:text-sm leading-snug font-semibold text-right break-words line-clamp-2 max-w-full">
                   {displayOutputText}
                 </div>
               ) : (

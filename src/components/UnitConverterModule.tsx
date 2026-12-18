@@ -89,7 +89,7 @@ export const UnitConverterModule: React.FC<UnitConverterModuleProps> = ({
 
   const handleCopyAndSave = () => {
     if (!Number.isFinite(conversion.result)) return;
-    navigator.clipboard?.writeText(formattedOutput);
+    navigator.clipboard?.writeText(formattedOutput)?.catch(() => {});
     setCopied(true);
     setTimeout(() => setCopied(false), 1200);
     onRecordRecent({

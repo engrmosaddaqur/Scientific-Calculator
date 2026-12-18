@@ -211,7 +211,7 @@ export const CasModule: React.FC<CasModuleProps> = ({ onSendToGraph, onSaveHisto
             <button
               type="button"
               onClick={() => {
-                navigator.clipboard?.writeText(result.symbolic);
+                navigator.clipboard?.writeText(result.symbolic)?.catch(() => {});
                 setCopied(true);
                 setTimeout(() => setCopied(false), 1200);
               }}
