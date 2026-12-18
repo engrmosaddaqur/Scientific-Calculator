@@ -726,7 +726,8 @@ export const ScientificKeypad: React.FC<ScientificKeypadProps> = ({
             <div />
             <button
               type="button"
-              aria-label="Cursor up"
+              title="Cursor up / Previous history (▲)"
+              aria-label="Cursor up or previous history"
               onClick={() => onMoveCursor('up')}
               className="relative z-10 flex items-center justify-center rounded-t-xl hover:bg-white/10 dark:hover:bg-black/10 text-slate-100 dark:text-slate-900 cursor-pointer active:scale-90 transition-transform"
             >
@@ -735,6 +736,7 @@ export const ScientificKeypad: React.FC<ScientificKeypadProps> = ({
             <div />
             <button
               type="button"
+              title="Cursor left (◀)"
               aria-label="Cursor left"
               onClick={() => onMoveCursor('left')}
               className="relative z-10 flex items-center justify-center rounded-l-xl hover:bg-white/10 dark:hover:bg-black/10 text-slate-100 dark:text-slate-900 cursor-pointer active:scale-90 transition-transform"
@@ -743,6 +745,7 @@ export const ScientificKeypad: React.FC<ScientificKeypadProps> = ({
             </button>
             <button
               type="button"
+              title="Execute (=)"
               aria-label="Execute"
               onClick={onEvaluate}
               className="relative z-10 flex items-center justify-center rounded-full bg-gradient-to-b from-[#1A1F2B] to-[#0D1016] dark:from-[#262F44] dark:to-[#131826] border border-[#444E66] dark:border-slate-500 hover:from-indigo-600 hover:to-indigo-700 hover:border-indigo-400 text-[10px] font-bold text-white cursor-pointer shadow-sm transition-colors"
@@ -751,6 +754,7 @@ export const ScientificKeypad: React.FC<ScientificKeypadProps> = ({
             </button>
             <button
               type="button"
+              title="Cursor right (▶)"
               aria-label="Cursor right"
               onClick={() => onMoveCursor('right')}
               className="relative z-10 flex items-center justify-center rounded-r-xl hover:bg-white/10 dark:hover:bg-black/10 text-slate-100 dark:text-slate-900 cursor-pointer active:scale-90 transition-transform"
@@ -760,7 +764,8 @@ export const ScientificKeypad: React.FC<ScientificKeypadProps> = ({
             <div />
             <button
               type="button"
-              aria-label="Cursor down"
+              title="Cursor down / Next history (▼)"
+              aria-label="Cursor down or next history"
               onClick={() => onMoveCursor('down')}
               className="relative z-10 flex items-center justify-center rounded-b-xl hover:bg-white/10 dark:hover:bg-black/10 text-slate-100 dark:text-slate-900 cursor-pointer active:scale-90 transition-transform"
             >

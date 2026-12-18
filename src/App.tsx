@@ -44,7 +44,9 @@ import {
   SLOT_CHAR,
   backspaceSmart,
   findNextEmptySlot,
+  findVerticalTemplateTarget,
   insertSmartToken,
+  isInsideVerticalTemplate,
   moveCursorSmart,
   snapCursorPos,
   toPlainMathExpression,
@@ -223,6 +225,8 @@ export default function App() {
 
   // Persistent Collections
   const [history, setHistory] = useState<HistoryEntry[]>(() => loadLS('sifi_history_v1', []));
+  const [historyCursor, setHistoryCursor] = useState<number | null>(null);
+  const historyDraftRef = useRef<{ expression: string; cursorPos: number } | null>(null);
   const [customConstants, setCustomConstants] = useState<CustomConstant[]>(() =>
     loadLS('sifi_custom_const_v1', [])
   );
@@ -236,13 +240,20 @@ export default function App() {
 
   const t = TRANSLATIONS[settings.language];
   const isCalculatorView = activeModule === 'scientific' || activeModule === 'standard';
+  const replayHistory = useMemo(
+    () => history.filter((item) => item.mode !== 'converter' && item.expression.trim() !== ''),
+    [history]
+  );
 
-  // Persist to localStorage
+  // Persist to localStorage (always retain pinned entries plus recent 300 unpinned)
   useEffect(() => {
     localStorage.setItem('sifi_settings_v1', JSON.stringify(settings));
   }, [settings]);
   useEffect(() => {
-    localStorage.setItem('sifi_history_v1', JSON.stringify(history.slice(0, 150)));
+    const pinned = history.filter((h) => h.pinned);
+    const unpinned = history.filter((h) => !h.pinned).slice(0, Math.max(0, 300 - pinned.length));
+    const trimmed = [...pinned, ...unpinned].sort((a, b) => b.timestamp - a.timestamp);
+    localStorage.setItem('sifi_history_v1', JSON.stringify(trimmed));
   }, [history]);
   useEffect(() => {
     localStorage.setItem('sifi_vars_v1', JSON.stringify(variables));
@@ -313,6 +324,31 @@ export default function App() {
     }, 1500);
   }, []);
 
+  const recordHistoryEntry = useCallback(
+    (entry: Omit<HistoryEntry, 'id' | 'timestamp'>) => {
+      setHistory((prev) => {
+        const latest = prev[0];
+        if (
+          latest &&
+          latest.expression === entry.expression &&
+          latest.result === entry.result &&
+          latest.mode === entry.mode
+        ) {
+          return prev;
+        }
+        return [
+          {
+            ...entry,
+            id: `${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+            timestamp: Date.now(),
+          },
+          ...prev,
+        ];
+      });
+    },
+    []
+  );
+
   const clearModifiers = () => {
     setShiftActive(false);
     setAlphaActive(false);
@@ -324,6 +360,8 @@ export default function App() {
         setUndoStack((prev) => [...prev.slice(-59), { expression, cursorPos }]);
         setRedoStack([]);
       }
+      setHistoryCursor(null);
+      historyDraftRef.current = null;
       setExpression(nextExpr);
       setCursorPos(snapCursorPos(nextExpr, nextCursor));
     },
@@ -336,6 +374,8 @@ export default function App() {
     const prevState = undoStack[undoStack.length - 1];
     setUndoStack((prev) => prev.slice(0, -1));
     setRedoStack((prev) => [...prev.slice(-59), { expression, cursorPos }]);
+    setHistoryCursor(null);
+    historyDraftRef.current = null;
     setExpression(prevState.expression);
     setCursorPos(snapCursorPos(prevState.expression, prevState.cursorPos));
     setSubmittedResult(null);
@@ -349,6 +389,8 @@ export default function App() {
     const nextState = redoStack[redoStack.length - 1];
     setRedoStack((prev) => prev.slice(0, -1));
     setUndoStack((prev) => [...prev.slice(-59), { expression, cursorPos }]);
+    setHistoryCursor(null);
+    historyDraftRef.current = null;
     setExpression(nextState.expression);
     setCursorPos(snapCursorPos(nextState.expression, nextState.cursorPos));
     setSubmittedResult(null);
@@ -445,6 +487,8 @@ export default function App() {
   const handleAllClear = useCallback(() => {
     feedback();
     setJustEvaluated(false);
+    setHistoryCursor(null);
+    historyDraftRef.current = null;
     if (expression !== '') {
       applyExpressionEdit('', 0);
     } else {
@@ -458,6 +502,8 @@ export default function App() {
 
   const handleEvaluate = useCallback(() => {
     feedback();
+    setHistoryCursor(null);
+    historyDraftRef.current = null;
     if (expression.includes(SLOT_CHAR)) {
       setJustEvaluated(false);
       const firstEmpty = findNextEmptySlot(expression, -1, 'next');
@@ -495,27 +541,24 @@ export default function App() {
       }
       const isLabeledCoord = /^[rx]=.*,/.test(res.display || '');
       setJustEvaluated(!isLabeledCoord);
-      setHistory((prev) => [
-        {
-          id: `${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
-          expression,
-          result: res.display,
-          exactResult: res.fractionStr,
-          mode: activeModule,
-          angleMode: settings.angleMode,
-          timestamp: Date.now(),
-        },
-        ...prev,
-      ]);
+      recordHistoryEntry({
+        expression,
+        result: res.display,
+        exactResult: res.fractionStr,
+        mode: activeModule,
+        angleMode: settings.angleMode,
+      });
     } else {
       setJustEvaluated(false);
     }
     clearModifiers();
-  }, [expression, justEvaluated, settings, variables, ansValue, preAnsValue, activeModule, feedback]);
+  }, [expression, justEvaluated, settings, variables, ansValue, preAnsValue, activeModule, feedback, recordHistoryEntry]);
 
   const handleRunCasInline = useCallback(
     (op: CasOperation) => {
       feedback();
+      setHistoryCursor(null);
+      historyDraftRef.current = null;
       const rawTarget = expression.trim() || 'x^2 - 4';
       if (rawTarget.includes(SLOT_CHAR)) {
         const firstEmpty = findNextEmptySlot(expression, -1, 'next');
@@ -536,17 +579,12 @@ export default function App() {
           display: casRes.symbolic,
         });
         setJustEvaluated(true);
-        setHistory((prev) => [
-          {
-            id: `${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
-            expression: `${op.toLowerCase()}(${targetExpr})`,
-            result: casRes.symbolic,
-            mode: 'cas',
-            angleMode: settings.angleMode,
-            timestamp: Date.now(),
-          },
-          ...prev,
-        ]);
+        recordHistoryEntry({
+          expression: `${op.toLowerCase()}(${targetExpr})`,
+          result: casRes.symbolic,
+          mode: 'cas',
+          angleMode: settings.angleMode,
+        });
       } else {
         setJustEvaluated(false);
         setSubmittedResult({
@@ -557,21 +595,127 @@ export default function App() {
       }
       clearModifiers();
     },
-    [expression, settings.angleMode, feedback]
+    [expression, settings.angleMode, feedback, recordHistoryEntry]
+  );
+
+  const loadReplayEntry = useCallback(
+    (idx: number, total: number, overrideToast?: string) => {
+      const entry = replayHistory[idx];
+      if (!entry) return;
+      setExpression(entry.expression);
+      setCursorPos(snapCursorPos(entry.expression, entry.expression.length));
+      setJustEvaluated(false);
+      setShowDmsMode(false);
+      const needsSavedResult =
+        entry.mode === 'cas' || /\b(Ans|PreAns|ran|ranInt)\b/.test(entry.expression);
+      setSubmittedResult(
+        needsSavedResult
+          ? { ok: true, display: entry.result, fractionStr: entry.exactResult }
+          : null
+      );
+      setHistoryCursor(idx);
+      showToast(overrideToast ?? `History ${idx + 1}/${total}`);
+    },
+    [replayHistory, showToast]
   );
 
   const handleMoveCursor = useCallback(
     (dir: 'left' | 'right' | 'up' | 'down') => {
       feedback();
-      setJustEvaluated(false);
-      if (dir === 'up' && !expression.trim() && history.length > 0) {
-        applyExpressionEdit(history[0].expression, history[0].expression.length);
-        showToast('Recalled last');
-        return;
+      clearModifiers();
+
+      if (dir === 'up' || dir === 'down') {
+        if (historyCursor !== null) {
+          if (replayHistory.length === 0) {
+            setHistoryCursor(null);
+            historyDraftRef.current = null;
+            return;
+          }
+          const clampedCursor = Math.min(historyCursor, replayHistory.length - 1);
+          if (dir === 'up') {
+            if (clampedCursor < replayHistory.length - 1) {
+              loadReplayEntry(clampedCursor + 1, replayHistory.length);
+            } else {
+              loadReplayEntry(
+                clampedCursor,
+                replayHistory.length,
+                `Oldest (${replayHistory.length}/${replayHistory.length})`
+              );
+            }
+          } else {
+            if (clampedCursor > 0) {
+              loadReplayEntry(clampedCursor - 1, replayHistory.length);
+            } else {
+              const draft = historyDraftRef.current;
+              setHistoryCursor(null);
+              historyDraftRef.current = null;
+              if (draft && draft.expression !== '') {
+                setExpression(draft.expression);
+                setCursorPos(snapCursorPos(draft.expression, draft.cursorPos));
+                setSubmittedResult(null);
+                setJustEvaluated(false);
+                showToast('Restored input');
+              } else {
+                setExpression('');
+                setCursorPos(0);
+                setSubmittedResult(null);
+                setJustEvaluated(false);
+                showToast('New calculation');
+              }
+            }
+          }
+          return;
+        }
+
+        if (!justEvaluated) {
+          const verticalTarget = findVerticalTemplateTarget(expression, cursorPos, dir);
+          if (verticalTarget !== null) {
+            setCursorPos(verticalTarget);
+            return;
+          }
+          if (isInsideVerticalTemplate(expression, cursorPos)) {
+            setCursorPos((p) => moveCursorSmart(expression, p, dir));
+            return;
+          }
+        }
+
+        if (dir === 'up' && replayHistory.length > 0) {
+          if (expression !== '') {
+            setUndoStack((prev) => [...prev.slice(-59), { expression, cursorPos }]);
+            setRedoStack([]);
+          }
+          historyDraftRef.current = justEvaluated
+            ? { expression: '', cursorPos: 0 }
+            : { expression, cursorPos };
+
+          const startIdx =
+            justEvaluated &&
+            replayHistory.length > 1 &&
+            expression.trim() === replayHistory[0].expression.trim()
+              ? 1
+              : 0;
+          loadReplayEntry(startIdx, replayHistory.length);
+          return;
+        }
       }
+
+      if (historyCursor !== null) {
+        setHistoryCursor(null);
+        historyDraftRef.current = null;
+      }
+      setJustEvaluated(false);
       setCursorPos((p) => moveCursorSmart(expression, p, dir));
     },
-    [expression, history, feedback, applyExpressionEdit, showToast]
+    [
+      feedback,
+      historyCursor,
+      replayHistory,
+      justEvaluated,
+      expression,
+      cursorPos,
+      loadReplayEntry,
+      showToast,
+    ]
   );
 
   // Physical Keyboard Support on Calculator screens
@@ -1088,6 +1232,8 @@ export default function App() {
               cursorPos={cursorPos}
               setCursorPos={(pos) => {
                 setJustEvaluated(false);
+                setHistoryCursor(null);
+                historyDraftRef.current = null;
                 setCursorPos(pos);
               }}
               evalResult={liveEval}
@@ -1137,6 +1283,14 @@ export default function App() {
               ansValue={ansValue}
               preAnsValue={preAnsValue}
               onInsertToken={(tok) => insertToken(tok)}
+              historyBrowseStatus={
+                historyCursor !== null && replayHistory.length > 0
+                  ? {
+                      index: Math.min(historyCursor, replayHistory.length - 1),
+                      total: replayHistory.length,
+                    }
+                  : null
+              }
             />
 
             {/* Single-Row Shortcut Toolbar directly beneath LCD (Light: dark anodized capsules; Dark: frosted platinum capsules) */}
@@ -1607,7 +1761,10 @@ export default function App() {
                       }}
                       className="w-full p-2 rounded-lg bg-slate-50 dark:bg-[#0D0F13] hover:bg-slate-100 dark:hover:bg-[#1A1E27] border border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2 font-mono text-xs text-left cursor-pointer"
                     >
-                      <span className="truncate text-slate-600 dark:text-slate-300">{item.expression}</span>
+                      <span className="truncate text-slate-600 dark:text-slate-300">
+                        {item.note ? `[${item.note}] ` : ''}
+                        {item.expression}
+                      </span>
                       <span className="font-bold text-slate-900 dark:text-emerald-300 shrink-0">
                         = {item.result}
                       </span>
@@ -1688,17 +1845,12 @@ export default function App() {
                   setActiveModule('scientific');
                 }}
                 onSaveHistory={(expr, res) =>
-                  setHistory((prev) => [
-                    {
-                      id: `${Date.now()}`,
-                      expression: expr,
-                      result: res,
-                      mode: 'cas',
-                      angleMode: settings.angleMode,
-                      timestamp: Date.now(),
-                    },
-                    ...prev,
-                  ])
+                  recordHistoryEntry({
+                    expression: expr,
+                    result: res,
+                    mode: 'cas',
+                    angleMode: settings.angleMode,
+                  })
                 }
               />
             )}
@@ -1731,12 +1883,18 @@ export default function App() {
                     prev.some((f) => f.id === fav.id) ? prev.filter((f) => f.id !== fav.id) : [fav, ...prev]
                   )
                 }
-                onRecordRecent={(rec) =>
+                onRecordRecent={(rec) => {
                   setRecentConversions((prev) => [
                     { ...rec, id: `${Date.now()}`, timestamp: Date.now() },
                     ...prev,
-                  ])
-                }
+                  ]);
+                  recordHistoryEntry({
+                    expression: `${rec.inputValue} ${rec.fromId} → ${rec.toId}`,
+                    result: rec.outputValue,
+                    mode: 'converter',
+                    angleMode: settings.angleMode,
+                  });
+                }}
                 onClearRecents={() => setRecentConversions([])}
                 onInsertToCalc={(val) => {
                   setJustEvaluated(false);
@@ -1770,11 +1928,53 @@ export default function App() {
                   setSubmittedResult(null);
                   setActiveModule('scientific');
                 }}
+                onUseResult={(result) => {
+                  const normalized = result.replace(/,/g, '').replace(/−/g, '-').trim();
+                  setJustEvaluated(false);
+                  applyExpressionEdit(normalized, normalized.length);
+                  setSubmittedResult(null);
+                  setActiveModule('scientific');
+                }}
                 onTogglePin={(id) =>
                   setHistory((prev) => prev.map((h) => (h.id === id ? { ...h, pinned: !h.pinned } : h)))
                 }
-                onDelete={(id) => setHistory((prev) => prev.filter((h) => h.id !== id))}
-                onClearAll={() => setHistory([])}
+                onUpdateNote={(id, note) =>
+                  setHistory((prev) =>
+                    prev.map((h) => (h.id === id ? { ...h, note: note || undefined } : h))
+                  )
+                }
+                onDelete={(id) => {
+                  setHistoryCursor(null);
+                  historyDraftRef.current = null;
+                  setHistory((prev) => prev.filter((h) => h.id !== id));
+                }}
+                onClearUnpinned={() => {
+                  setHistoryCursor(null);
+                  historyDraftRef.current = null;
+                  setHistory((prev) => prev.filter((h) => h.pinned));
+                }}
+                onClearAll={() => {
+                  setHistoryCursor(null);
+                  historyDraftRef.current = null;
+                  setHistory([]);
+                }}
+                onImportEntries={(entries) => {
+                  const seen = new Set(history.map((p) => `${p.expression}::${p.result}::${p.timestamp}`));
+                  const fresh = entries.filter((e) => {
+                    const k = `${e.expression}::${e.result}::${e.timestamp}`;
+                    if (seen.has(k)) return false;
+                    seen.add(k);
+                    return true;
+                  });
+                  if (fresh.length > 0) {
+                    setHistoryCursor(null);
+                    historyDraftRef.current = null;
+                    setHistory((prev) =>
+                      [...fresh, ...prev].sort((a, b) => b.timestamp - a.timestamp)
+                    );
+                  }
+                  return fresh.length;
+                }}
               />
             )}
 
@@ -1783,7 +1983,11 @@ export default function App() {
                 settings={settings}
                 onUpdate={updateSettings}
                 onResetSettings={() => setSettings(DEFAULT_SETTINGS)}
-                onClearHistory={() => setHistory([])}
+                onClearHistory={() => {
+                  setHistoryCursor(null);
+                  historyDraftRef.current = null;
+                  setHistory([]);
+                }}
               />
             )}
 

@@ -44,6 +44,7 @@ export interface HistoryEntry {
   angleMode: AngleMode;
   timestamp: number;
   pinned?: boolean;
+  note?: string;
 }
 
 export interface VariableMap {

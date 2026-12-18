@@ -303,6 +303,65 @@ function findEnclosingTemplate(
   return best;
 }
 
+const VERTICAL_TEMPLATE_KINDS = new Set<TemplateNode['kind']>([
+  'frac',
+  'mixed',
+  'pow',
+  'nroot',
+  'logBase',
+  'integral',
+  'sum',
+  'prod',
+  'matrix2',
+]);
+
+export function isInsideVerticalTemplate(expr: string, cursorPos: number): boolean {
+  const enc = findEnclosingTemplate(expr, cursorPos);
+  return Boolean(enc && VERTICAL_TEMPLATE_KINDS.has(enc.node.kind));
+}
+
+export function findVerticalTemplateTarget(
+  expr: string,
+  cursorPos: number,
+  dir: 'up' | 'down'
+): number | null {
+  const enc = findEnclosingTemplate(expr, cursorPos);
+  if (!enc) return null;
+  const { node, argIndex } = enc;
+  let targetArg = -1;
+  if (node.kind === 'frac') {
+    if (dir === 'down' && argIndex === 0) targetArg = 1;
+    if (dir === 'up' && argIndex === 1) targetArg = 0;
+  } else if (node.kind === 'mixed') {
+    if (dir === 'down' && argIndex === 1) targetArg = 2;
+    if (dir === 'up' && argIndex === 2) targetArg = 1;
+    if (dir === 'up' && argIndex === 0) targetArg = 1;
+    if (dir === 'down' && argIndex === 0) targetArg = 2;
+  } else if (node.kind === 'pow') {
+    if (dir === 'up' && argIndex === 0) targetArg = 1;
+    if (dir === 'down' && argIndex === 1) targetArg = 0;
+  } else if (node.kind === 'nroot') {
+    if (dir === 'up' && argIndex === 1) targetArg = 0;
+    if (dir === 'down' && argIndex === 0) targetArg = 1;
+  } else if (node.kind === 'logBase') {
+    if (dir === 'down' && argIndex === 1) targetArg = 0;
+    if (dir === 'up' && argIndex === 0) targetArg = 1;
+  } else if (node.kind === 'integral' || node.kind === 'sum' || node.kind === 'prod') {
+    if (dir === 'up' && argIndex === 2) targetArg = 3;
+    if (dir === 'down' && argIndex === 3) targetArg = 2;
+    if (dir === 'up' && argIndex === 0) targetArg = 3;
+    if (dir === 'down' && argIndex === 0) targetArg = 2;
+  } else if (node.kind === 'matrix2') {
+    if (dir === 'down' && argIndex < 2) targetArg = argIndex + 2;
+    if (dir === 'up' && argIndex >= 2) targetArg = argIndex - 2;
+  }
+  if (targetArg !== -1 && node.args[targetArg]) {
+    const tArg = node.args[targetArg];
+    return snapCursorPos(expr, tArg.text === SLOT_CHAR ? tArg.start : tArg.end);
+  }
+  return null;
+}
+
 // Smart 4-way D-pad movement respecting nested MathPrint templates
 export function moveCursorSmart(
   expr: string,
@@ -310,41 +369,8 @@ export function moveCursorSmart(
   dir: 'left' | 'right' | 'up' | 'down'
 ): number {
   if (dir === 'up' || dir === 'down') {
-    const enc = findEnclosingTemplate(expr, cursorPos);
-    if (enc) {
-      const { node, argIndex } = enc;
-      let targetArg = -1;
-      if (node.kind === 'frac') {
-        if (dir === 'down' && argIndex === 0) targetArg = 1;
-        if (dir === 'up' && argIndex === 1) targetArg = 0;
-      } else if (node.kind === 'mixed') {
-        if (dir === 'down' && argIndex === 1) targetArg = 2;
-        if (dir === 'up' && argIndex === 2) targetArg = 1;
-        if (dir === 'up' && argIndex === 0) targetArg = 1;
-        if (dir === 'down' && argIndex === 0) targetArg = 2;
-      } else if (node.kind === 'pow') {
-        if (dir === 'up' && argIndex === 0) targetArg = 1;
-        if (dir === 'down' && argIndex === 1) targetArg = 0;
-      } else if (node.kind === 'nroot') {
-        if (dir === 'up' && argIndex === 1) targetArg = 0;
-        if (dir === 'down' && argIndex === 0) targetArg = 1;
-      } else if (node.kind === 'logBase') {
-        if (dir === 'down' && argIndex === 1) targetArg = 0;
-        if (dir === 'up' && argIndex === 0) targetArg = 1;
-      } else if (node.kind === 'integral' || node.kind === 'sum' || node.kind === 'prod') {
-        if (dir === 'up' && argIndex === 2) targetArg = 3;
-        if (dir === 'down' && argIndex === 3) targetArg = 2;
-        if (dir === 'up' && argIndex === 0) targetArg = 3;
-        if (dir === 'down' && argIndex === 0) targetArg = 2;
-      } else if (node.kind === 'matrix2') {
-        if (dir === 'down' && argIndex < 2) targetArg = argIndex + 2;
-        if (dir === 'up' && argIndex >= 2) targetArg = argIndex - 2;
-      }
-      if (targetArg !== -1 && node.args[targetArg]) {
-        const tArg = node.args[targetArg];
-        return snapCursorPos(expr, tArg.text === SLOT_CHAR ? tArg.start : tArg.end);
-      }
-    }
+    const target = findVerticalTemplateTarget(expr, cursorPos, dir);
+    if (target !== null) return target;
     if (dir === 'down') return snapCursorPos(expr, expr.length);
     return snapCursorPos(expr, 0);
   }

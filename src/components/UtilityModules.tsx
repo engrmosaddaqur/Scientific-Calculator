@@ -1,5 +1,19 @@
 import React, { useMemo, useState } from 'react';
-import { Check, Copy, Pin, Plus, Search, Trash2, X } from 'lucide-react';
+import {
+  ArrowUpRight,
+  Check,
+  ClipboardCopy,
+  Copy,
+  FileSpreadsheet,
+  Pencil,
+  Pin,
+  Plus,
+  Search,
+  Tag,
+  Trash2,
+  Upload,
+  X,
+} from 'lucide-react';
 import { MATH_CONSTANTS } from '../engine/constantsData';
 import {
   AngleMode,
@@ -8,6 +22,7 @@ import {
   DisplaySkin,
   HistoryEntry,
   LanguageCode,
+  ModuleId,
   NumberFormatMode,
   ThemePreference,
 } from '../types/calculator';
@@ -203,36 +218,205 @@ export const ConstantsModule: React.FC<{
   );
 };
 
+type HistoryFilter = 'all' | 'pinned' | ModuleId;
+
+function getDateGroupLabel(ts: number, language: LanguageCode): string {
+  const d = new Date(ts);
+  const now = new Date();
+  const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+  const startOfYesterday = startOfToday - 86_400_000;
+  if (ts >= startOfToday) return language === 'bn' ? 'আজ' : 'Today';
+  if (ts >= startOfYesterday) return language === 'bn' ? 'গতকাল' : 'Yesterday';
+  return d.toLocaleDateString(language === 'bn' ? 'bn-BD' : undefined, {
+    year: 'numeric',
+    month: 'short',
+    day: 'numeric',
+  });
+}
+
 export const HistoryModule: React.FC<{
   history: HistoryEntry[];
   language: LanguageCode;
   onReuse: (expr: string) => void;
+  onUseResult: (result: string) => void;
   onTogglePin: (id: string) => void;
+  onUpdateNote: (id: string, note: string) => void;
   onDelete: (id: string) => void;
+  onClearUnpinned: () => void;
   onClearAll: () => void;
-}> = ({ history, language, onReuse, onTogglePin, onDelete, onClearAll }) => {
+  onImportEntries: (entries: HistoryEntry[]) => number;
+}> = ({
+  history,
+  language,
+  onReuse,
+  onUseResult,
+  onTogglePin,
+  onUpdateNote,
+  onDelete,
+  onClearUnpinned,
+  onClearAll,
+  onImportEntries,
+}) => {
   const [search, setSearch] = useState('');
-  const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [filter, setFilter] = useState<HistoryFilter>('all');
+  const [copiedKey, setCopiedKey] = useState<string | null>(null);
+  const [editingNoteId, setEditingNoteId] = useState<string | null>(null);
+  const [noteDraft, setNoteDraft] = useState('');
+  const [confirmClear, setConfirmClear] = useState<'unpinned' | 'all' | null>(null);
+  const [importOpen, setImportOpen] = useState(false);
+  const [importText, setImportText] = useState('');
+  const [statusBanner, setStatusBanner] = useState<string | null>(null);
   const t = TRANSLATIONS[language];
 
-  const sorted = useMemo(() => {
+  const notify = (msg: string) => {
+    setStatusBanner(msg);
+    setTimeout(() => setStatusBanner((prev) => (prev === msg ? null : prev)), 2400);
+  };
+
+  const availableModes = useMemo(() => {
+    const set = new Set<ModuleId>();
+    history.forEach((h) => set.add(h.mode));
+    return Array.from(set);
+  }, [history]);
+
+  const pinnedCount = useMemo(() => history.filter((h) => h.pinned).length, [history]);
+  const unpinnedCount = history.length - pinnedCount;
+
+  const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
-    const list = q
-      ? history.filter((h) => h.expression.toLowerCase().includes(q) || h.result.toLowerCase().includes(q))
-      : history;
-    return [...list].sort((a, b) => Number(!!b.pinned) - Number(!!a.pinned) || b.timestamp - a.timestamp);
-  }, [history, search]);
+    return history
+      .filter((h) => {
+        if (filter === 'pinned' && !h.pinned) return false;
+        if (filter !== 'all' && filter !== 'pinned' && h.mode !== filter) return false;
+        if (!q) return true;
+        return (
+          h.expression.toLowerCase().includes(q) ||
+          h.result.toLowerCase().includes(q) ||
+          (h.exactResult || '').toLowerCase().includes(q) ||
+          (h.note || '').toLowerCase().includes(q) ||
+          h.mode.toLowerCase().includes(q)
+        );
+      })
+      .sort((a, b) => Number(!!b.pinned) - Number(!!a.pinned) || b.timestamp - a.timestamp);
+  }, [history, filter, search]);
+
+  const groupedSections = useMemo(() => {
+    const pinnedItems = filtered.filter((h) => h.pinned);
+    const regularItems = filtered.filter((h) => !h.pinned);
+    const sections: { key: string; title: string; items: HistoryEntry[] }[] = [];
+
+    if (pinnedItems.length > 0 && filter !== 'pinned') {
+      sections.push({
+        key: '__pinned__',
+        title: language === 'bn' ? 'পিন করা হিসাব' : 'Pinned Calculations',
+        items: pinnedItems,
+      });
+    }
+
+    const byDate = new Map<string, HistoryEntry[]>();
+    const targetList = filter === 'pinned' ? pinnedItems : regularItems;
+    for (const item of targetList) {
+      const label = getDateGroupLabel(item.timestamp, language);
+      const bucket = byDate.get(label);
+      if (bucket) bucket.push(item);
+      else byDate.set(label, [item]);
+    }
+    for (const [label, items] of byDate.entries()) {
+      sections.push({ key: label, title: label, items });
+    }
+    return sections;
+  }, [filtered, filter, language]);
+
+  const copyText = async (text: string, key: string, bannerMsg?: string) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedKey(key);
+      if (bannerMsg) notify(bannerMsg);
+      setTimeout(() => setCopiedKey((prev) => (prev === key ? null : prev)), 1300);
+    } catch {
+      notify(language === 'bn' ? 'ক্লিপবোর্ডে কপি করা যায়নি' : 'Clipboard unavailable');
+    }
+  };
+
+  const handleCopyBulk = (format: 'text' | 'csv' | 'json') => {
+    if (filtered.length === 0) return;
+    if (format === 'json') {
+      copyText(JSON.stringify(filtered, null, 2), 'bulk-json', `Copied ${filtered.length} entries as JSON`);
+      return;
+    }
+    if (format === 'csv') {
+      const esc = (s: string) => `"${String(s).replace(/"/g, '""')}"`;
+      const rows = [
+        'Date,Mode,Angle,Expression,Result,Exact,Note,Pinned',
+        ...filtered.map((h) =>
+          [
+            esc(new Date(h.timestamp).toISOString()),
+            esc(h.mode),
+            esc(h.angleMode),
+            esc(h.expression),
+            esc(h.result),
+            esc(h.exactResult || ''),
+            esc(h.note || ''),
+            h.pinned ? 'true' : 'false',
+          ].join(',')
+        ),
+      ];
+      copyText(rows.join('\n'), 'bulk-csv', `Copied ${filtered.length} entries as CSV`);
+      return;
+    }
+    const lines = filtered.map(
+      (h) => `${h.note ? `[${h.note}] ` : ''}${h.expression} = ${h.result} (${h.mode.toUpperCase()})`
+    );
+    copyText(lines.join('\n'), 'bulk-text', `Copied ${filtered.length} entries as Text`);
+  };
+
+  const handleImportSubmit = () => {
+    try {
+      const parsed = JSON.parse(importText);
+      const rawList: unknown[] = Array.isArray(parsed)
+        ? parsed
+        : Array.isArray(parsed?.history)
+          ? parsed.history
+          : [];
+      const valid: HistoryEntry[] = rawList
+        .filter((x: unknown): x is Partial<HistoryEntry> => Boolean(x && typeof x === 'object'))
+        .filter((x: Partial<HistoryEntry>) => typeof x.expression === 'string' && typeof x.result === 'string')
+        .map((x: Partial<HistoryEntry>, idx: number) => ({
+          id: typeof x.id === 'string' ? x.id : `imp_${Date.now()}_${idx}`,
+          expression: x.expression!,
+          result: x.result!,
+          exactResult: typeof x.exactResult === 'string' ? x.exactResult : undefined,
+          mode: (x.mode as ModuleId) || 'scientific',
+          angleMode: (x.angleMode as AngleMode) || 'DEG',
+          timestamp: typeof x.timestamp === 'number' ? x.timestamp : Date.now(),
+          pinned: Boolean(x.pinned),
+          note: typeof x.note === 'string' ? x.note : undefined,
+        }));
+      if (valid.length === 0) {
+        notify('No valid history entries found in JSON.');
+        return;
+      }
+      const added = onImportEntries(valid);
+      setImportText('');
+      setImportOpen(false);
+      notify(`Imported ${added} entries`);
+    } catch {
+      notify('Invalid JSON format');
+    }
+  };
 
   return (
     <div className="space-y-4">
+      {/* Header & Summary */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="text-lg font-bold text-slate-900 dark:text-slate-100">{t.modules.history}</h2>
           <p className="text-xs text-slate-500 dark:text-slate-400">
-            Stored locally on device · {history.length} entries
+            {history.length} total · {pinnedCount} pinned · stored locally across sessions
           </p>
         </div>
-        <div className="flex items-center gap-2">
+
+        <div className="flex flex-wrap items-center gap-2">
           <div className="relative">
             <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
             <input
@@ -240,7 +424,8 @@ export const HistoryModule: React.FC<{
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder={t.common.search}
-              className="pl-8 pr-7 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#161920] text-xs"
+              aria-label="Search calculation history"
+              className="w-48 sm:w-56 pl-8 pr-7 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#161920] text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500"
             />
             {search && (
               <button
@@ -253,86 +438,339 @@ export const HistoryModule: React.FC<{
               </button>
             )}
           </div>
-          {history.length > 0 && (
-            <button
-              type="button"
-              onClick={onClearAll}
-              className="px-3 py-2 rounded-lg bg-rose-600 text-white text-xs font-medium hover:bg-rose-500 cursor-pointer"
-            >
-              {t.settings.clearHistory}
-            </button>
+
+          <button
+            type="button"
+            onClick={() => setImportOpen((v) => !v)}
+            className="px-2.5 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#161920] hover:border-indigo-500 text-xs font-medium flex items-center gap-1.5 cursor-pointer"
+          >
+            <Upload className="w-3.5 h-3.5" />
+            <span>Import JSON</span>
+          </button>
+
+          {filtered.length > 0 && (
+            <>
+              <button
+                type="button"
+                onClick={() => handleCopyBulk('text')}
+                title="Copy visible history as plain text"
+                className="px-2.5 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#161920] hover:border-indigo-500 text-xs font-medium flex items-center gap-1 cursor-pointer"
+              >
+                {copiedKey === 'bulk-text' ? <Check className="w-3.5 h-3.5 text-emerald-500" /> : <ClipboardCopy className="w-3.5 h-3.5" />}
+                <span>Copy Text</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => handleCopyBulk('csv')}
+                title="Copy visible history as CSV"
+                className="px-2.5 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#161920] hover:border-indigo-500 text-xs font-medium flex items-center gap-1 cursor-pointer"
+              >
+                {copiedKey === 'bulk-csv' ? <Check className="w-3.5 h-3.5 text-emerald-500" /> : <FileSpreadsheet className="w-3.5 h-3.5" />}
+                <span>CSV</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => handleCopyBulk('json')}
+                title="Copy visible history as JSON backup"
+                className="px-2.5 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#161920] hover:border-indigo-500 text-xs font-medium flex items-center gap-1 cursor-pointer"
+              >
+                {copiedKey === 'bulk-json' ? <Check className="w-3.5 h-3.5 text-emerald-500" /> : <Copy className="w-3.5 h-3.5" />}
+                <span>JSON</span>
+              </button>
+            </>
           )}
         </div>
       </div>
 
-      {sorted.length === 0 ? (
-        <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#161920] p-8 text-center text-sm text-slate-500">
-          {t.common.noHistory}
+      {/* Status Toast / Banner */}
+      {statusBanner && (
+        <div className="px-3 py-2 rounded-lg bg-indigo-500/10 border border-indigo-500/30 text-indigo-600 dark:text-indigo-300 text-xs font-medium">
+          {statusBanner}
         </div>
-      ) : (
-        <div className="space-y-2">
-          {sorted.map((item) => (
-            <div
-              key={item.id}
-              className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#161920] p-3.5 flex flex-wrap items-center justify-between gap-3"
-            >
-              <div className="min-w-0 flex-1">
-                <div className="flex items-center gap-2 text-[11px] text-slate-500">
-                  <span>{item.mode.toUpperCase()}</span>
-                  <span>·</span>
-                  <span>{item.angleMode}</span>
-                  <span>·</span>
-                  <span>{new Date(item.timestamp).toLocaleString()}</span>
-                </div>
-                <div className="font-mono text-sm text-slate-700 dark:text-slate-300 break-all mt-0.5">
-                  {item.expression}
-                </div>
-                <div className="font-mono text-base font-bold text-slate-900 dark:text-emerald-300">
-                  = {item.result}
-                </div>
-              </div>
+      )}
 
-              <div className="flex items-center gap-1.5">
-                <button
-                  type="button"
-                  onClick={() => onTogglePin(item.id)}
-                  title={item.pinned ? t.common.unpin : t.common.pin}
-                  className={`p-2 rounded-lg border cursor-pointer ${
-                    item.pinned
-                      ? 'border-amber-400 text-amber-500 bg-amber-50 dark:bg-amber-950/30'
-                      : 'border-slate-200 dark:border-slate-700 text-slate-400'
-                  }`}
-                >
-                  <Pin className="w-3.5 h-3.5" />
-                </button>
+      {/* Import JSON Panel */}
+      {importOpen && (
+        <div className="rounded-xl border border-indigo-500/40 bg-white dark:bg-[#161920] p-4 space-y-2.5">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-bold text-indigo-500 uppercase tracking-wider">
+              Paste Exported History JSON
+            </span>
+            <button
+              type="button"
+              onClick={() => setImportOpen(false)}
+              className="p-1 rounded hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+          <textarea
+            value={importText}
+            onChange={(e) => setImportText(e.target.value)}
+            rows={4}
+            placeholder='[{"expression":"25+25","result":"50","mode":"scientific","angleMode":"DEG"}]'
+            className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-[#0D0F13] p-2.5 font-mono text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500"
+          />
+          <div className="flex justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => setImportOpen(false)}
+              className="px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 text-xs cursor-pointer"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              onClick={handleImportSubmit}
+              className="px-3.5 py-1.5 rounded-lg bg-indigo-600 text-white text-xs font-semibold hover:bg-indigo-500 cursor-pointer"
+            >
+              Merge Entries
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Mode Filters & Safe Clear Controls */}
+      {history.length > 0 && (
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-1.5">
+            {(
+              [
+                ['all', `All (${history.length})`],
+                ['pinned', `Pinned (${pinnedCount})`],
+                ...availableModes.map((m) => [m, m.toUpperCase()] as [HistoryFilter, string]),
+              ] as [HistoryFilter, string][]
+            ).map(([key, label]) => (
+              <button
+                key={key}
+                type="button"
+                onClick={() => setFilter(key)}
+                className={`px-2.5 py-1 rounded-lg text-xs font-medium border transition-colors cursor-pointer ${
+                  filter === key
+                    ? 'bg-indigo-600 text-white border-indigo-600'
+                    : 'bg-white dark:bg-[#161920] border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300 hover:border-indigo-500'
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+
+          <div className="flex items-center gap-2">
+            {unpinnedCount > 0 &&
+              (confirmClear === 'unpinned' ? (
                 <button
                   type="button"
                   onClick={() => {
-                    navigator.clipboard?.writeText(item.result);
-                    setCopiedId(item.id);
-                    setTimeout(() => setCopiedId(null), 1200);
+                    onClearUnpinned();
+                    setConfirmClear(null);
+                    notify('Cleared unpinned entries');
                   }}
-                  title={t.common.copy}
-                  className="p-2 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-500 hover:text-slate-900 dark:hover:text-white cursor-pointer"
+                  className="px-2.5 py-1 rounded-lg bg-amber-600 text-white text-xs font-semibold cursor-pointer"
                 >
-                  {copiedId === item.id ? <Check className="w-3.5 h-3.5 text-emerald-500" /> : <Copy className="w-3.5 h-3.5" />}
+                  Confirm Clear Unpinned ({unpinnedCount})
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setConfirmClear('unpinned')}
+                  className="px-2.5 py-1 rounded-lg border border-slate-300 dark:border-slate-700 text-xs font-medium hover:border-amber-500 cursor-pointer"
+                >
+                  Clear Unpinned
+                </button>
+              ))}
+
+            {confirmClear === 'all' ? (
+              <div className="flex items-center gap-1">
+                <button
+                  type="button"
+                  onClick={() => {
+                    onClearAll();
+                    setConfirmClear(null);
+                  }}
+                  className="px-2.5 py-1 rounded-lg bg-rose-600 text-white text-xs font-semibold cursor-pointer"
+                >
+                  Confirm Clear All
                 </button>
                 <button
                   type="button"
-                  onClick={() => onReuse(item.expression)}
-                  className="px-3 py-1.5 rounded-lg bg-indigo-600 text-white text-xs font-medium hover:bg-indigo-500 cursor-pointer"
+                  onClick={() => setConfirmClear(null)}
+                  className="px-2 py-1 rounded-lg border border-slate-300 dark:border-slate-700 text-xs cursor-pointer"
                 >
-                  {t.common.reuse}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onDelete(item.id)}
-                  title={t.common.delete}
-                  className="p-2 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-400 hover:text-rose-500 cursor-pointer"
-                >
-                  <Trash2 className="w-3.5 h-3.5" />
+                  Cancel
                 </button>
               </div>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setConfirmClear('all')}
+                className="px-2.5 py-1 rounded-lg bg-rose-600/90 hover:bg-rose-600 text-white text-xs font-medium cursor-pointer"
+              >
+                {t.settings.clearHistory}
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* Grouped Timeline List */}
+      {groupedSections.length === 0 ? (
+        <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#161920] p-8 text-center text-sm text-slate-500">
+          {search || filter !== 'all' ? 'No matching history entries.' : t.common.noHistory}
+        </div>
+      ) : (
+        <div className="space-y-4">
+          {groupedSections.map((section) => (
+            <div key={section.key} className="space-y-2">
+              <div className="flex items-center gap-2 px-1 text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                <span>{section.title}</span>
+                <span className="font-mono text-[10px] opacity-70">({section.items.length})</span>
+              </div>
+
+              {section.items.map((item) => {
+                const isEditing = editingNoteId === item.id;
+                return (
+                  <div
+                    key={item.id}
+                    className={`rounded-xl border bg-white dark:bg-[#161920] p-3.5 space-y-2 ${
+                      item.pinned
+                        ? 'border-amber-400/60 dark:border-amber-500/40'
+                        : 'border-slate-200 dark:border-slate-800'
+                    }`}
+                  >
+                    <div className="flex flex-wrap items-start justify-between gap-3">
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-2 text-[11px] text-slate-500">
+                          <span className="font-semibold text-indigo-600 dark:text-indigo-400">
+                            {item.mode.toUpperCase()}
+                          </span>
+                          <span>·</span>
+                          <span>{item.angleMode}</span>
+                          <span>·</span>
+                          <span>{new Date(item.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
+                          {item.note && !isEditing && (
+                            <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-indigo-500/10 text-indigo-600 dark:text-indigo-300 font-medium">
+                              <Tag className="w-2.5 h-2.5" />
+                              {item.note}
+                            </span>
+                          )}
+                        </div>
+
+                        <div className="font-mono text-sm text-slate-700 dark:text-slate-300 break-all mt-1">
+                          {item.expression}
+                        </div>
+                        <div className="flex flex-wrap items-baseline gap-2 mt-0.5">
+                          <span className="font-mono text-base font-bold text-slate-900 dark:text-emerald-300">
+                            = {item.result}
+                          </span>
+                          {item.exactResult && item.exactResult !== item.result && (
+                            <span className="font-mono text-xs text-slate-500">
+                              ({item.exactResult})
+                            </span>
+                          )}
+                        </div>
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => onTogglePin(item.id)}
+                          title={item.pinned ? t.common.unpin : t.common.pin}
+                          className={`p-2 rounded-lg border cursor-pointer ${
+                            item.pinned
+                              ? 'border-amber-400 text-amber-500 bg-amber-50 dark:bg-amber-950/30'
+                              : 'border-slate-200 dark:border-slate-700 text-slate-400 hover:text-amber-500'
+                          }`}
+                        >
+                          <Pin className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (isEditing) {
+                              setEditingNoteId(null);
+                            } else {
+                              setEditingNoteId(item.id);
+                              setNoteDraft(item.note || '');
+                            }
+                          }}
+                          title="Add or edit note"
+                          className="p-2 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-400 hover:text-indigo-500 cursor-pointer"
+                        >
+                          <Pencil className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => copyText(item.result, `res-${item.id}`, 'Result copied')}
+                          title="Copy Result"
+                          className="p-2 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-500 hover:text-slate-900 dark:hover:text-white cursor-pointer"
+                        >
+                          {copiedKey === `res-${item.id}` ? (
+                            <Check className="w-3.5 h-3.5 text-emerald-500" />
+                          ) : (
+                            <Copy className="w-3.5 h-3.5" />
+                          )}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => onReuse(item.expression)}
+                          title="Load expression into calculator"
+                          className="px-2.5 py-1.5 rounded-lg bg-indigo-600 text-white text-xs font-medium hover:bg-indigo-500 cursor-pointer"
+                        >
+                          {t.common.reuse}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => onUseResult(item.result)}
+                          title="Use result value in calculator"
+                          className="px-2.5 py-1.5 rounded-lg border border-emerald-500/40 text-emerald-700 dark:text-emerald-300 bg-emerald-500/10 hover:bg-emerald-500/20 text-xs font-medium flex items-center gap-1 cursor-pointer"
+                        >
+                          <span>Result</span>
+                          <ArrowUpRight className="w-3 h-3" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => onDelete(item.id)}
+                          title={t.common.delete}
+                          className="p-2 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-400 hover:text-rose-500 cursor-pointer"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </div>
+
+                    {isEditing && (
+                      <div className="flex items-center gap-2 pt-1 border-t border-slate-100 dark:border-slate-800">
+                        <input
+                          type="text"
+                          value={noteDraft}
+                          onChange={(e) => setNoteDraft(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') {
+                              onUpdateNote(item.id, noteDraft.trim());
+                              setEditingNoteId(null);
+                            } else if (e.key === 'Escape') {
+                              setEditingNoteId(null);
+                            }
+                          }}
+                          placeholder="Label this calculation (e.g. Lab 2, Tax, Area)..."
+                          className="flex-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-[#0D0F13] px-2.5 py-1.5 text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => {
+                            onUpdateNote(item.id, noteDraft.trim());
+                            setEditingNoteId(null);
+                          }}
+                          className="px-3 py-1.5 rounded-lg bg-indigo-600 text-white text-xs font-medium cursor-pointer"
+                        >
+                          Save
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
             </div>
           ))}
         </div>

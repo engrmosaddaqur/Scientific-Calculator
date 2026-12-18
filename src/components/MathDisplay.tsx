@@ -55,6 +55,7 @@ interface MathDisplayProps {
   ansValue?: number;
   preAnsValue?: number;
   onInsertToken?: (token: string) => void;
+  historyBrowseStatus?: { index: number; total: number } | null;
 }
 
 type RenderScale = 'normal' | 'compact' | 'mini';
@@ -128,6 +129,7 @@ export const MathDisplay: React.FC<MathDisplayProps> = ({
   ansValue = 0,
   preAnsValue = 0,
   onInsertToken,
+  historyBrowseStatus = null,
 }) => {
   const [menuOpen, setMenuOpen] = useState(false);
   const [copiedFlag, setCopiedFlag] = useState(false);
@@ -674,6 +676,16 @@ export const MathDisplay: React.FC<MathDisplayProps> = ({
               className="text-sky-600 dark:text-sky-400 font-bold cursor-pointer hover:underline"
             >
               M
+            </button>
+          )}
+          {historyBrowseStatus && (
+            <button
+              type="button"
+              onClick={onOpenHistory}
+              title={`Browsing calculation ${historyBrowseStatus.index + 1} of ${historyBrowseStatus.total} (▲/▼ to step, tap to open full history)`}
+              className="text-indigo-600 dark:text-emerald-400 font-bold cursor-pointer hover:underline"
+            >
+              ▲▼{historyBrowseStatus.index + 1}/{historyBrowseStatus.total}
             </button>
           )}
         </div>
