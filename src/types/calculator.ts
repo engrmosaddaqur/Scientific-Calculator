@@ -22,10 +22,12 @@ export type DisplaySkin = 'classic-lcd' | 'oled-dark' | 'paper-light';
 export type NumberFormatMode = 'NORM' | 'FIX' | 'SCI' | 'ENG';
 export type LanguageCode = 'en' | 'bn';
 export type HapticStrength = 'light' | 'medium' | 'strong';
+export type CalculatorMode = 'scientific' | 'standard';
 
 export interface CalculatorSettings {
   theme: ThemePreference;
   displaySkin: DisplaySkin;
+  calculatorMode: CalculatorMode;
   angleMode: AngleMode;
   precision: number; // 2 to 12
   numberFormat: NumberFormatMode;

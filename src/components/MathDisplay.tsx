@@ -56,6 +56,7 @@ interface MathDisplayProps {
   preAnsValue?: number;
   onInsertToken?: (token: string) => void;
   historyBrowseStatus?: { index: number; total: number } | null;
+  normalMode?: boolean;
 }
 
 type RenderScale = 'normal' | 'compact' | 'mini';
@@ -129,6 +130,7 @@ export const MathDisplay: React.FC<MathDisplayProps> = ({
   preAnsValue = 0,
   onInsertToken,
   historyBrowseStatus = null,
+  normalMode = false,
 }) => {
   const [menuOpen, setMenuOpen] = useState(false);
   const [copiedFlag, setCopiedFlag] = useState(false);
@@ -625,89 +627,122 @@ export const MathDisplay: React.FC<MathDisplayProps> = ({
     <div className="flex-1 flex flex-col gap-1 min-h-0 overflow-hidden">
       {/* Calibrated Instrument Status Ribbon */}
       <div className="flex items-center justify-between px-1.5 text-[10px] sm:text-[11px] font-mono tracking-wider text-slate-500 dark:text-slate-400 select-none shrink-0">
-        <div className="flex items-center gap-2 overflow-x-auto whitespace-nowrap">
-          <button
-            type="button"
-            {...instantTapProps(shiftActive ? onClearShift : undefined)}
-            title={shiftActive ? 'Click to cancel SHIFT' : 'SHIFT modifier'}
-            className={`${shiftActive ? 'text-amber-600 dark:text-[#F4C430] font-bold cursor-pointer hover:underline' : 'text-slate-400 dark:text-slate-600 cursor-default'}`}
-          >
-            S
-          </button>
-          <button
-            type="button"
-            {...instantTapProps(alphaActive ? onClearAlpha : undefined)}
-            title={alphaActive ? 'Click to cancel ALPHA' : 'ALPHA modifier'}
-            className={`${alphaActive ? 'text-indigo-600 dark:text-[#A5B4FC] font-bold cursor-pointer hover:underline' : 'text-slate-400 dark:text-slate-600 cursor-default'}`}
-          >
-            A
-          </button>
-          <span className={secondActive ? 'text-cyan-600 dark:text-cyan-400 font-bold' : 'text-slate-400 dark:text-slate-600'}>2ND</span>
-          <button
-            type="button"
-            {...instantTapProps(hypActive ? onClearHyp : undefined)}
-            title={hypActive ? 'Click to cancel HYP' : 'Hyperbolic trig mode'}
-            className={`${hypActive ? 'text-emerald-600 dark:text-emerald-400 font-bold cursor-pointer hover:underline' : 'text-slate-400 dark:text-slate-600 cursor-default'}`}
-          >
-            HYP
-          </button>
-          <button
-            type="button"
-            {...instantTapProps(stoMode ? onClearVarPicker : undefined)}
-            title={stoMode ? 'Click to cancel STO' : 'Store variable mode'}
-            className={`${stoMode ? 'text-amber-600 font-bold cursor-pointer hover:underline' : 'text-slate-400 dark:text-slate-600 cursor-default'}`}
-          >
-            STO
-          </button>
-          <button
-            type="button"
-            {...instantTapProps(rclMode ? onClearVarPicker : undefined)}
-            title={rclMode ? 'Click to cancel RCL' : 'Recall variable mode'}
-            className={`${rclMode ? 'text-indigo-600 font-bold cursor-pointer hover:underline' : 'text-slate-400 dark:text-slate-600 cursor-default'}`}
-          >
-            RCL
-          </button>
-          {Math.abs(memoryValue) > 1e-12 && (
-            <button
-              type="button"
-              {...instantTapProps(onRecallMemory)}
-              title={`Memory M = ${Number(memoryValue.toPrecision(8))} (click to insert m)`}
-              className="text-sky-600 dark:text-sky-400 font-bold cursor-pointer hover:underline"
-            >
-              M
-            </button>
-          )}
-          {historyBrowseStatus && (
-            <button
-              type="button"
-              {...instantTapProps(onOpenHistory)}
-              title={`Browsing calculation ${historyBrowseStatus.index + 1} of ${historyBrowseStatus.total} (▲/▼ to step, tap to open full history)`}
-              className="text-indigo-600 dark:text-emerald-400 font-bold cursor-pointer hover:underline"
-            >
-              ▲▼{historyBrowseStatus.index + 1}/{historyBrowseStatus.total}
-            </button>
-          )}
-        </div>
-        <div className="flex items-center gap-2 shrink-0 text-slate-600 dark:text-slate-300">
-          <span>{numberFormat}-{precision}</span>
-          <span>MATH</span>
-          <button
-            type="button"
-            {...instantTapProps(onToggleFraction)}
-            title="Toggle Fraction / Decimal display (S⇄D)"
-            className="cursor-pointer hover:text-indigo-600 dark:hover:text-indigo-300"
-          >
-            {showFractionMode ? 'FRAC' : 'DECI'}
-          </button>
-          <button
-            type="button"
-            {...instantTapProps(onCycleAngle)}
-            title="Click to cycle DEG / RAD / GRAD"
-            className="font-bold text-slate-900 dark:text-white cursor-pointer hover:text-indigo-600 dark:hover:text-indigo-300"
-          >
-            {angleMode}
-          </button>
-        </div>
+        {normalMode ? (
+          <>
+            <div className="flex items-center gap-2 overflow-x-auto whitespace-nowrap">
+              <span className="text-indigo-600 dark:text-indigo-400 font-bold">NORMAL</span>
+              {Math.abs(memoryValue) > 1e-12 && (
+                <button
+                  type="button"
+                  {...instantTapProps(onRecallMemory)}
+                  title={`Memory M = ${Number(memoryValue.toPrecision(8))} (click to insert m)`}
+                  className="text-sky-600 dark:text-sky-400 font-bold cursor-pointer hover:underline"
+                >
+                  M
+                </button>
+              )}
+              {historyBrowseStatus && (
+                <button
+                  type="button"
+                  {...instantTapProps(onOpenHistory)}
+                  title={`Browsing calculation ${historyBrowseStatus.index + 1} of ${historyBrowseStatus.total} (tap to open full history)`}
+                  className="text-indigo-600 dark:text-emerald-400 font-bold cursor-pointer hover:underline"
+                >
+                  ▲▼{historyBrowseStatus.index + 1}/{historyBrowseStatus.total}
+                </button>
+              )}
+            </div>
+            <div className="flex items-center gap-2 shrink-0 text-slate-600 dark:text-slate-300">
+              <span>{numberFormat}-{precision}</span>
+            </div>
+          </>
+        ) : (
+          <>
+            <div className="flex items-center gap-2 overflow-x-auto whitespace-nowrap">
+              <button
+                type="button"
+                {...instantTapProps(shiftActive ? onClearShift : undefined)}
+                title={shiftActive ? 'Click to cancel SHIFT' : 'SHIFT modifier'}
+                className={`${shiftActive ? 'text-amber-600 dark:text-[#F4C430] font-bold cursor-pointer hover:underline' : 'text-slate-400 dark:text-slate-600 cursor-default'}`}
+              >
+                S
+              </button>
+              <button
+                type="button"
+                {...instantTapProps(alphaActive ? onClearAlpha : undefined)}
+                title={alphaActive ? 'Click to cancel ALPHA' : 'ALPHA modifier'}
+                className={`${alphaActive ? 'text-indigo-600 dark:text-[#A5B4FC] font-bold cursor-pointer hover:underline' : 'text-slate-400 dark:text-slate-600 cursor-default'}`}
+              >
+                A
+              </button>
+              <span className={secondActive ? 'text-cyan-600 dark:text-cyan-400 font-bold' : 'text-slate-400 dark:text-slate-600'}>2ND</span>
+              <button
+                type="button"
+                {...instantTapProps(hypActive ? onClearHyp : undefined)}
+                title={hypActive ? 'Click to cancel HYP' : 'Hyperbolic trig mode'}
+                className={`${hypActive ? 'text-emerald-600 dark:text-emerald-400 font-bold cursor-pointer hover:underline' : 'text-slate-400 dark:text-slate-600 cursor-default'}`}
+              >
+                HYP
+              </button>
+              <button
+                type="button"
+                {...instantTapProps(stoMode ? onClearVarPicker : undefined)}
+                title={stoMode ? 'Click to cancel STO' : 'Store variable mode'}
+                className={`${stoMode ? 'text-amber-600 font-bold cursor-pointer hover:underline' : 'text-slate-400 dark:text-slate-600 cursor-default'}`}
+              >
+                STO
+              </button>
+              <button
+                type="button"
+                {...instantTapProps(rclMode ? onClearVarPicker : undefined)}
+                title={rclMode ? 'Click to cancel RCL' : 'Recall variable mode'}
+                className={`${rclMode ? 'text-indigo-600 font-bold cursor-pointer hover:underline' : 'text-slate-400 dark:text-slate-600 cursor-default'}`}
+              >
+                RCL
+              </button>
+              {Math.abs(memoryValue) > 1e-12 && (
+                <button
+                  type="button"
+                  {...instantTapProps(onRecallMemory)}
+                  title={`Memory M = ${Number(memoryValue.toPrecision(8))} (click to insert m)`}
+                  className="text-sky-600 dark:text-sky-400 font-bold cursor-pointer hover:underline"
+                >
+                  M
+                </button>
+              )}
+              {historyBrowseStatus && (
+                <button
+                  type="button"
+                  {...instantTapProps(onOpenHistory)}
+                  title={`Browsing calculation ${historyBrowseStatus.index + 1} of ${historyBrowseStatus.total} (▲/▼ to step, tap to open full history)`}
+                  className="text-indigo-600 dark:text-emerald-400 font-bold cursor-pointer hover:underline"
+                >
+                  ▲▼{historyBrowseStatus.index + 1}/{historyBrowseStatus.total}
+                </button>
+              )}
+            </div>
+            <div className="flex items-center gap-2 shrink-0 text-slate-600 dark:text-slate-300">
+              <span>{numberFormat}-{precision}</span>
+              <span>MATH</span>
+              <button
+                type="button"
+                {...instantTapProps(onToggleFraction)}
+                title="Toggle Fraction / Decimal display (S⇄D)"
+                className="cursor-pointer hover:text-indigo-600 dark:hover:text-indigo-300"
+              >
+                {showFractionMode ? 'FRAC' : 'DECI'}
+              </button>
+              <button
+                type="button"
+                {...instantTapProps(onCycleAngle)}
+                title="Click to cycle DEG / RAD / GRAD"
+                className="font-bold text-slate-900 dark:text-white cursor-pointer hover:text-indigo-600 dark:hover:text-indigo-300"
+              >
+                {angleMode}
+              </button>
+            </div>
+          </>
+        )}
       </div>
 
       {/* Outer Bezel + Recessed LCD Glass (strict min-h-0 & overflow-hidden) */}

@@ -59,6 +59,11 @@ export interface Translations {
     displaySkin: string;
     language: string;
     mathBehavior: string;
+    calculatorMode: string;
+    scientificMode: string;
+    normalMode: string;
+    scientificShort: string;
+    normalShort: string;
     defaultAngle: string;
     decimalPrecision: string;
     numberFormat: string;
@@ -93,7 +98,7 @@ export const TRANSLATIONS: Record<LanguageCode, Translations> = {
     },
     modules: {
       scientific: 'Scientific',
-      standard: 'Standard',
+      standard: 'Normal Calculator',
       cas: 'CAS Symbolic',
       graphing: 'Graphing 2D',
       solver: 'Equation Solver',
@@ -156,6 +161,11 @@ export const TRANSLATIONS: Record<LanguageCode, Translations> = {
       displaySkin: 'LCD Display Surface',
       language: 'Language / ভাষা',
       mathBehavior: 'Calculation Engine',
+      calculatorMode: 'Calculator Mode',
+      scientificMode: 'Scientific Mode',
+      normalMode: 'Normal Mode',
+      scientificShort: 'Scientific',
+      normalShort: 'Normal',
       defaultAngle: 'Angle Unit',
       decimalPrecision: 'Decimal Precision',
       numberFormat: 'Number Format',
@@ -188,7 +198,7 @@ export const TRANSLATIONS: Record<LanguageCode, Translations> = {
     },
     modules: {
       scientific: 'সায়েন্টিফিক',
-      standard: 'স্ট্যান্ডার্ড',
+      standard: 'নরমাল ক্যালকুলেটর',
       cas: 'সিএএস সিম্বলিক',
       graphing: 'গ্রাফিং ২ডি',
       solver: 'সমীকরণ সমাধান',
@@ -251,6 +261,11 @@ export const TRANSLATIONS: Record<LanguageCode, Translations> = {
       displaySkin: 'ডিসপ্লে স্কিন',
       language: 'ভাষা / Language',
       mathBehavior: 'গণনা ইঞ্জিন',
+      calculatorMode: 'ক্যালকুলেটর মোড',
+      scientificMode: 'সায়েন্টিফিক মোড',
+      normalMode: 'নরমাল মোড',
+      scientificShort: 'সায়েন্টিফিক',
+      normalShort: 'নরমাল',
       defaultAngle: 'কোণের একক',
       decimalPrecision: 'দশমিক ঘর',
       numberFormat: 'সংখ্যা ফরম্যাট',

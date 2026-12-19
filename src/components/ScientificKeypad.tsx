@@ -36,6 +36,8 @@ interface ScientificKeypadProps {
   onNavigateModule: (mod: ModuleId) => void;
   onCycleAngle: () => void;
   onFactorInteger: () => void;
+  onToggleSign?: () => void;
+  hasMemory?: boolean;
 }
 
 interface SciKeyDef {
@@ -81,56 +83,100 @@ export const ScientificKeypad: React.FC<ScientificKeypadProps> = React.memo(({
   onNavigateModule,
   onCycleAngle,
   onFactorInteger,
+  onToggleSign,
+  hasMemory = false,
 }) => {
   if (standardOnly) {
-    const stdKeys: { label: string; title: string; variant?: 'num' | 'accent' | 'equals' | 'default'; action: () => void }[] = [
-      { label: 'MC', title: 'Clear Memory (M = 0)', action: () => (onMemoryClear ? onMemoryClear() : onMemorySub()) },
-      { label: 'MR', title: 'Recall Variable / Memory', action: () => onRclTrigger() },
+    const memKeys: { label: string; title: string; active?: boolean; action: () => void }[] = [
+      { label: 'MC', title: 'Clear Memory (M = 0)', active: hasMemory, action: () => (onMemoryClear ? onMemoryClear() : onMemorySub()) },
+      { label: 'MR', title: 'Recall Memory (M)', active: hasMemory, action: () => (hasMemory ? onInsert('m') : onRclTrigger()) },
+      { label: 'M−', title: 'Subtract from Memory (M−)', action: () => onMemorySub() },
       { label: 'M+', title: 'Add to Memory (M+)', action: () => onMemoryAdd() },
-      { label: 'AC', title: 'All Clear (Esc)', variant: 'accent', action: onAllClear },
-      { label: '(', title: 'Parentheses (□)', action: () => onInsert('(□)') },
-      { label: ')', title: 'Close / Step Past Parenthesis', action: () => onInsert(')') },
-      { label: '%', title: 'Percent', action: () => onInsert('%') },
-      { label: '÷', title: 'Divide', action: () => onInsert('÷') },
-      { label: '7', title: '7', variant: 'num', action: () => onInsert('7') },
-      { label: '8', title: '8', variant: 'num', action: () => onInsert('8') },
-      { label: '9', title: '9', variant: 'num', action: () => onInsert('9') },
-      { label: '×', title: 'Multiply', action: () => onInsert('×') },
-      { label: '4', title: '4', variant: 'num', action: () => onInsert('4') },
-      { label: '5', title: '5', variant: 'num', action: () => onInsert('5') },
-      { label: '6', title: '6', variant: 'num', action: () => onInsert('6') },
-      { label: '−', title: 'Subtract', action: () => onInsert('-') },
-      { label: '1', title: '1', variant: 'num', action: () => onInsert('1') },
-      { label: '2', title: '2', variant: 'num', action: () => onInsert('2') },
-      { label: '3', title: '3', variant: 'num', action: () => onInsert('3') },
-      { label: '+', title: 'Add', action: () => onInsert('+') },
-      { label: '0', title: '0', variant: 'num', action: () => onInsert('0') },
-      { label: '.', title: 'Decimal point', variant: 'num', action: () => onInsert('.') },
-      { label: '⌫', title: 'Backspace (DEL)', variant: 'accent', action: onBackspace },
-      { label: '=', title: 'Calculate (Enter)', variant: 'equals', action: onEvaluate },
+    ];
+
+    const stdKeys: {
+      id: string;
+      label: React.ReactNode;
+      title: string;
+      ariaLabel: string;
+      variant?: 'num' | 'accent' | 'op' | 'equals' | 'fn';
+      action: () => void;
+    }[] = [
+      { id: 'ac', label: 'AC', title: 'All Clear (Esc)', ariaLabel: 'All Clear', variant: 'accent', action: onAllClear },
+      { id: 'del', label: <Delete className="w-5 h-5" />, title: 'Backspace (DEL)', ariaLabel: 'Backspace', variant: 'accent', action: onBackspace },
+      { id: 'pct', label: '%', title: 'Percent', ariaLabel: 'Percent', variant: 'fn', action: () => onInsert('%') },
+      { id: 'div', label: '÷', title: 'Divide', ariaLabel: 'Divide', variant: 'op', action: () => onInsert('÷') },
+      { id: '7', label: '7', title: '7', ariaLabel: '7', variant: 'num', action: () => onInsert('7') },
+      { id: '8', label: '8', title: '8', ariaLabel: '8', variant: 'num', action: () => onInsert('8') },
+      { id: '9', label: '9', title: '9', ariaLabel: '9', variant: 'num', action: () => onInsert('9') },
+      { id: 'mul', label: '×', title: 'Multiply', ariaLabel: 'Multiply', variant: 'op', action: () => onInsert('×') },
+      { id: '4', label: '4', title: '4', ariaLabel: '4', variant: 'num', action: () => onInsert('4') },
+      { id: '5', label: '5', title: '5', ariaLabel: '5', variant: 'num', action: () => onInsert('5') },
+      { id: '6', label: '6', title: '6', ariaLabel: '6', variant: 'num', action: () => onInsert('6') },
+      { id: 'sub', label: '−', title: 'Subtract', ariaLabel: 'Subtract', variant: 'op', action: () => onInsert('-') },
+      { id: '1', label: '1', title: '1', ariaLabel: '1', variant: 'num', action: () => onInsert('1') },
+      { id: '2', label: '2', title: '2', ariaLabel: '2', variant: 'num', action: () => onInsert('2') },
+      { id: '3', label: '3', title: '3', ariaLabel: '3', variant: 'num', action: () => onInsert('3') },
+      { id: 'add', label: '+', title: 'Add', ariaLabel: 'Add', variant: 'op', action: () => onInsert('+') },
+      { id: 'sign', label: '±', title: 'Toggle Plus / Minus', ariaLabel: 'Toggle sign', variant: 'fn', action: () => (onToggleSign ? onToggleSign() : onInsert('(-')) },
+      { id: '0', label: '0', title: '0', ariaLabel: '0', variant: 'num', action: () => onInsert('0') },
+      { id: 'dot', label: '.', title: 'Decimal point', ariaLabel: 'Decimal point', variant: 'num', action: () => onInsert('.') },
+      { id: 'eq', label: '=', title: 'Calculate (Enter)', ariaLabel: 'Equals', variant: 'equals', action: onEvaluate },
     ];
 
     return (
-      <div className="grid grid-cols-4 gap-2 pt-2 select-none">
-        {stdKeys.map((k) => (
-          <button
-            key={k.label}
-            type="button"
-            title={k.title}
-            {...instantTapProps(k.action)}
-            className={`min-h-[54px] rounded-xl font-mono text-lg font-bold border-b-[3px] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${
-              k.variant === 'accent'
-                ? 'bg-gradient-to-b from-[#F5A052] to-[#E9862E] text-slate-950 border border-[#d67a2e] border-b-[#b86722] keycap-dark dark:keycap-light'
-                : k.variant === 'equals'
-                  ? 'bg-gradient-to-b from-[#786DF9] to-[#5648EB] dark:from-[#818CF8] dark:to-[#4F46E5] text-white border border-indigo-400 border-b-indigo-800 keycap-dark dark:keycap-light'
-                  : k.variant === 'num'
-                    ? 'bg-gradient-to-b from-[#2A303F] to-[#202531] dark:from-white dark:via-[#F1F5F9] dark:to-[#DCE4F0] text-white dark:text-slate-950 border border-[#3B4357] dark:border-white/90 border-b-[#11141B] dark:border-b-[#8A9BB3] keycap-dark dark:keycap-light'
-                    : 'bg-gradient-to-b from-[#212633] to-[#181C26] dark:from-[#E2E8F0] dark:to-[#C4D0E2] text-white dark:text-slate-900 border border-[#32394B] dark:border-[#F1F5F9] border-b-[#0D1016] dark:border-b-[#7A8BA3] keycap-dark dark:keycap-light'
-            }`}
-          >
-            {k.label}
-          </button>
-        ))}
+      <div className="flex flex-col gap-2 pt-1 select-none">
+        {/* Compact Memory Row */}
+        <div className="grid grid-cols-4 gap-2">
+          {memKeys.map((k) => (
+            <button
+              key={k.label}
+              type="button"
+              title={k.title}
+              aria-label={k.title}
+              {...instantTapProps(k.action)}
+              className={`h-9 sm:h-10 rounded-xl font-mono text-xs sm:text-sm font-bold border border-b-[2.5px] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 flex items-center justify-center ${
+                k.active
+                  ? 'bg-sky-500/20 dark:bg-sky-500/25 text-sky-700 dark:text-sky-200 border-sky-400/70 border-b-sky-600/80 keycap-dark dark:keycap-light'
+                  : 'bg-gradient-to-b from-[#202532] to-[#161A23] text-slate-100 border-[#313849] border-b-[#0B0E14] hover:brightness-110 keycap-dark dark:from-[#E5EBF3] dark:to-[#C6D2E3] dark:text-slate-800 dark:border-[#F4F7FB] dark:border-b-[#7A8BA3] dark:hover:brightness-105 dark:keycap-light'
+              }`}
+            >
+              {k.label}
+            </button>
+          ))}
+        </div>
+
+        {/* Main Everyday 4×5 Normal Calculator Grid */}
+        <div className="grid grid-cols-4 gap-2">
+          {stdKeys.map((k) => (
+            <button
+              key={k.id}
+              type="button"
+              title={k.title}
+              aria-label={k.ariaLabel}
+              {...instantTapProps(k.action)}
+              className={`min-h-[54px] sm:min-h-[62px] rounded-2xl font-mono ${
+                k.variant === 'num'
+                  ? 'text-2xl font-bold'
+                  : k.variant === 'op' || k.variant === 'equals'
+                    ? 'text-2xl font-bold'
+                    : 'text-lg sm:text-xl font-bold'
+              } flex items-center justify-center border border-b-[3px] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${
+                k.variant === 'accent'
+                  ? 'bg-gradient-to-b from-[#F5A358] to-[#E6852E] text-slate-950 border-[#F7B679] border-b-[#B05E17] hover:brightness-105 keycap-dark dark:from-[#FDBA74] dark:to-[#EA580C] dark:border-[#FED7AA] dark:border-b-[#9A3412] dark:keycap-light'
+                  : k.variant === 'equals'
+                    ? 'bg-gradient-to-b from-[#796EF9] to-[#5648EB] dark:from-[#818CF8] dark:to-[#4F46E5] text-white border-[#968DFB] dark:border-[#A5B4FC] border-b-[#3A2EB5] dark:border-b-[#312E81] hover:brightness-110 keycap-dark dark:keycap-light'
+                    : k.variant === 'op'
+                      ? 'bg-gradient-to-b from-[#232836] to-[#171B25] text-indigo-200 border-[#343C50] border-b-[#0B0E14] hover:brightness-110 keycap-dark dark:from-[#EBEEFC] dark:to-[#CBD3EE] dark:text-[#1E1B4B] dark:border-[#F5F7FF] dark:border-b-[#7985B2] dark:hover:brightness-105 dark:keycap-light'
+                      : k.variant === 'num'
+                        ? 'bg-gradient-to-b from-[#2C3343] to-[#202532] text-white border-[#3F485E] border-b-[#0E1118] hover:brightness-110 keycap-dark dark:from-white dark:via-[#F3F6FA] dark:to-[#DCE4F0] dark:text-slate-950 dark:border-white/95 dark:border-b-[#8A9BB3] dark:hover:brightness-105 dark:keycap-light'
+                        : 'bg-gradient-to-b from-[#202532] to-[#161A23] text-slate-100 border-[#313849] border-b-[#0B0E14] hover:brightness-110 keycap-dark dark:from-[#E5EBF3] dark:to-[#C6D2E3] dark:text-slate-900 dark:border-[#F4F7FB] dark:border-b-[#7A8BA3] dark:hover:brightness-105 dark:keycap-light'
+              }`}
+            >
+              {k.label}
+            </button>
+          ))}
+        </div>
       </div>
     );
   }

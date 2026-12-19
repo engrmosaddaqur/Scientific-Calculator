@@ -30,6 +30,7 @@ import {
 } from 'lucide-react';
 import {
   AngleMode,
+  CalculatorMode,
   CalculatorSettings,
   CustomConstant,
   DisplaySkin,
@@ -76,6 +77,7 @@ import {
 const DEFAULT_SETTINGS: CalculatorSettings = {
   theme: 'dark',
   displaySkin: 'classic-lcd',
+  calculatorMode: 'scientific',
   angleMode: 'DEG',
   precision: 10,
   numberFormat: 'NORM',
@@ -198,7 +200,10 @@ export default function App() {
     ...DEFAULT_SETTINGS,
     ...loadLS('sifi_settings_v1', DEFAULT_SETTINGS),
   }));
-  const [activeModule, setActiveModule] = useState<ModuleId>('scientific');
+  const [activeModule, setActiveModule] = useState<ModuleId>(() => {
+    const saved = loadLS<Partial<CalculatorSettings>>('sifi_settings_v1', DEFAULT_SETTINGS);
+    return saved.calculatorMode === 'standard' ? 'standard' : 'scientific';
+  });
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [varModalOpen, setVarModalOpen] = useState(false);
 
@@ -243,7 +248,10 @@ export default function App() {
   const [graphSeedExpr, setGraphSeedExpr] = useState<string>('x^2 - 2');
 
   const t = TRANSLATIONS[settings.language];
+  const isNormalMode = activeModule === 'standard';
   const isCalculatorView = activeModule === 'scientific' || activeModule === 'standard';
+  const preferredCalcMode: CalculatorMode =
+    settings.calculatorMode === 'standard' ? 'standard' : 'scientific';
   const replayHistory = useMemo(
     () => history.filter((item) => item.mode !== 'converter' && item.expression.trim() !== ''),
     [history]
@@ -1036,6 +1044,84 @@ export default function App() {
     setActiveModule('graphing');
   }, [feedback, expression]);
 
+  const switchCalculatorMode = useCallback(
+    (mode: CalculatorMode) => {
+      feedback();
+      clearModifiers();
+      setHypActive(false);
+      setVarPickerMode(null);
+      if (mode === 'standard') {
+        setKeypadPage(1);
+      }
+      updateSettings({ calculatorMode: mode });
+      setActiveModule(mode);
+    },
+    [feedback, clearModifiers, updateSettings]
+  );
+
+  const handleToggleSign = useCallback(() => {
+    feedback();
+    setSubmittedResult(null);
+
+    if (justEvaluated) {
+      const val = submittedResult?.rawNumber;
+      const base =
+        typeof val === 'number' && Number.isFinite(val)
+          ? String(Number((-val).toPrecision(Math.min(Math.max(settings.precision, 6), 12))))
+          : expression.startsWith('-')
+            ? expression.slice(1)
+            : `-(${expression || '0'})`;
+      setJustEvaluated(false);
+      applyExpressionEdit(base, base.length);
+      return;
+    }
+
+    if (!expression) {
+      applyExpressionEdit('-', 1);
+      return;
+    }
+
+    // Toggle wrapped trailing negative number: 5+(-3) <-> 5+3
+    const wrappedMatch = expression.match(/^(.*)\(-(\d+(?:\.\d+)?)\)$/);
+    if (wrappedMatch) {
+      const next = `${wrappedMatch[1]}${wrappedMatch[2]}`;
+      applyExpressionEdit(next, next.length);
+      return;
+    }
+
+    // Toggle leading negative number: -42 <-> 42
+    if (/^-\d+(?:\.\d+)?$/.test(expression)) {
+      const next = expression.slice(1);
+      applyExpressionEdit(next, next.length);
+      return;
+    }
+
+    if (/^\d+(?:\.\d+)?$/.test(expression)) {
+      const next = `-${expression}`;
+      applyExpressionEdit(next, next.length);
+      return;
+    }
+
+    // Toggle trailing positive operand after an operator: 5+3 -> 5+(-3)
+    const trailingMatch = expression.match(/^(.*[+\-×÷*/])(\d+(?:\.\d+)?)$/);
+    if (trailingMatch) {
+      const next = `${trailingMatch[1]}(-${trailingMatch[2]})`;
+      applyExpressionEdit(next, next.length);
+      return;
+    }
+
+    // Fallback: toggle leading minus on entire expression
+    const next = expression.startsWith('-') ? expression.slice(1) : `-(${expression})`;
+    applyExpressionEdit(next, next.length);
+  }, [
+    feedback,
+    justEvaluated,
+    submittedResult,
+    settings.precision,
+    expression,
+    applyExpressionEdit,
+  ]);
+
   const navGroups: { title: string; items: { id: ModuleId; icon: React.ReactNode }[] }[] = [
     {
       title: t.navGroups.advancedMath,
@@ -1180,75 +1266,77 @@ export default function App() {
             <span>{t.modules.settings}</span>
           </button>
 
-          {/* Segmented Full keyboard | Pocket keyboard switch (per Screenshot 3) */}
+          {/* Segmented Scientific Mode | Normal Mode switch */}
           <div className="pt-1">
             <div className="grid grid-cols-2 p-0.5 rounded-lg bg-slate-200 dark:bg-[#14171D] border border-slate-300 dark:border-slate-800">
               <button
                 type="button"
                 onClick={() => {
-                  setActiveModule('scientific');
+                  switchCalculatorMode('scientific');
                   setDrawerOpen(false);
                 }}
                 className={`py-1.5 rounded-md text-[11px] font-semibold transition-colors cursor-pointer ${
-                  activeModule === 'scientific'
+                  preferredCalcMode === 'scientific'
                     ? 'bg-[#8B7CF6] text-white shadow-xs'
                     : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
                 }`}
               >
-                Full keyboard
+                {t.settings.scientificMode}
               </button>
               <button
                 type="button"
                 onClick={() => {
-                  setActiveModule('standard');
+                  switchCalculatorMode('standard');
                   setDrawerOpen(false);
                 }}
                 className={`py-1.5 rounded-md text-[11px] font-semibold transition-colors cursor-pointer ${
-                  activeModule === 'standard'
+                  preferredCalcMode === 'standard'
                     ? 'bg-[#8B7CF6] text-white shadow-xs'
                     : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
                 }`}
               >
-                Pocket keyboard
+                {t.settings.normalMode}
               </button>
             </div>
           </div>
 
-          {/* 1st Page / 2nd Page quick switch inside Drawer */}
-          <div className="pt-1">
-            <div className="grid grid-cols-2 p-0.5 rounded-lg bg-slate-200 dark:bg-[#14171D] border border-slate-300 dark:border-slate-800">
-              <button
-                type="button"
-                onClick={() => {
-                  setActiveModule('scientific');
-                  setKeypadPage(1);
-                  setDrawerOpen(false);
-                }}
-                className={`py-1 rounded-md text-[11px] font-semibold transition-colors cursor-pointer ${
-                  isCalculatorView && keypadPage === 1
-                    ? 'bg-indigo-600 text-white'
-                    : 'text-slate-600 dark:text-slate-400'
-                }`}
-              >
-                1st Page (Sci)
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setActiveModule('scientific');
-                  setKeypadPage(2);
-                  setDrawerOpen(false);
-                }}
-                className={`py-1 rounded-md text-[11px] font-semibold transition-colors cursor-pointer ${
-                  isCalculatorView && keypadPage === 2
-                    ? 'bg-cyan-600 text-white'
-                    : 'text-slate-600 dark:text-slate-400'
-                }`}
-              >
-                2nd Page (CAS)
-              </button>
+          {/* 1st Page / 2nd Page quick switch inside Drawer (Scientific Mode) */}
+          {!isNormalMode && (
+            <div className="pt-1">
+              <div className="grid grid-cols-2 p-0.5 rounded-lg bg-slate-200 dark:bg-[#14171D] border border-slate-300 dark:border-slate-800">
+                <button
+                  type="button"
+                  onClick={() => {
+                    switchCalculatorMode('scientific');
+                    setKeypadPage(1);
+                    setDrawerOpen(false);
+                  }}
+                  className={`py-1 rounded-md text-[11px] font-semibold transition-colors cursor-pointer ${
+                    isCalculatorView && keypadPage === 1
+                      ? 'bg-indigo-600 text-white'
+                      : 'text-slate-600 dark:text-slate-400'
+                  }`}
+                >
+                  1st Page (Sci)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    switchCalculatorMode('scientific');
+                    setKeypadPage(2);
+                    setDrawerOpen(false);
+                  }}
+                  className={`py-1 rounded-md text-[11px] font-semibold transition-colors cursor-pointer ${
+                    isCalculatorView && keypadPage === 2
+                      ? 'bg-cyan-600 text-white'
+                      : 'text-slate-600 dark:text-slate-400'
+                  }`}
+                >
+                  2nd Page (CAS)
+                </button>
+              </div>
             </div>
-          </div>
+          )}
         </div>
 
         {/* Grouped Module Cards */}
@@ -1460,11 +1548,12 @@ export default function App() {
                     }
                   : null
               }
+              normalMode={isNormalMode}
             />
 
-            {/* Single-Row Shortcut Toolbar directly beneath LCD (Light: dark anodized capsules; Dark: frosted platinum capsules) */}
+            {/* Single-Row Shortcut Toolbar directly beneath LCD with 1-tap Scientific / Normal mode switcher */}
             <div className="flex items-center justify-between gap-1.5 py-0.5 shrink-0">
-              <div className="flex items-center gap-1 overflow-x-auto sifi-scroll">
+              <div className="flex items-center gap-1 overflow-x-auto sifi-scroll min-w-0">
                 <button
                   type="button"
                   onClick={() => {
@@ -1477,6 +1566,20 @@ export default function App() {
                 >
                   <Menu className="w-4 h-4" />
                 </button>
+                {isNormalMode && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      feedback();
+                      setActiveModule('history');
+                    }}
+                    title={t.modules.history}
+                    aria-label={t.modules.history}
+                    className="h-7 w-7 rounded-full border border-[#0B0E14] dark:border-slate-300 bg-gradient-to-b from-[#252B3A] to-[#171B25] dark:from-[#F8FAFC] dark:to-[#D5DFEE] text-white dark:text-slate-900 flex items-center justify-center hover:brightness-110 active:scale-95 transition-all cursor-pointer shrink-0 shadow-sm"
+                  >
+                    <HistoryIcon className="w-3.5 h-3.5" />
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={() => {
@@ -1500,18 +1603,20 @@ export default function App() {
                 >
                   <Palette className="w-3.5 h-3.5" />
                 </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    feedback();
-                    setActiveModule('constants');
-                  }}
-                  title={t.modules.constants}
-                  aria-label={t.modules.constants}
-                  className="h-7 w-7 rounded-full border border-[#0B0E14] dark:border-slate-300 bg-gradient-to-b from-[#252B3A] to-[#171B25] dark:from-[#F8FAFC] dark:to-[#D5DFEE] text-white dark:text-slate-900 flex items-center justify-center hover:brightness-110 active:scale-95 transition-all cursor-pointer shrink-0 shadow-sm"
-                >
-                  <Sigma className="w-3.5 h-3.5" />
-                </button>
+                {!isNormalMode && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      feedback();
+                      setActiveModule('constants');
+                    }}
+                    title={t.modules.constants}
+                    aria-label={t.modules.constants}
+                    className="h-7 w-7 rounded-full border border-[#0B0E14] dark:border-slate-300 bg-gradient-to-b from-[#252B3A] to-[#171B25] dark:from-[#F8FAFC] dark:to-[#D5DFEE] text-white dark:text-slate-900 flex items-center justify-center hover:brightness-110 active:scale-95 transition-all cursor-pointer shrink-0 shadow-sm"
+                  >
+                    <Sigma className="w-3.5 h-3.5" />
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={() => {
@@ -1524,30 +1629,34 @@ export default function App() {
                 >
                   <Sliders className="w-3.5 h-3.5" />
                 </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    feedback();
-                    setActiveModule('converter');
-                  }}
-                  title={t.modules.converter}
-                  aria-label={t.modules.converter}
-                  className="h-7 w-7 rounded-full border border-[#0B0E14] dark:border-slate-300 bg-gradient-to-b from-[#252B3A] to-[#171B25] dark:from-[#F8FAFC] dark:to-[#D5DFEE] text-white dark:text-slate-900 flex items-center justify-center hover:brightness-110 active:scale-95 transition-all cursor-pointer shrink-0 shadow-sm"
-                >
-                  <ArrowLeftRight className="w-3.5 h-3.5" />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    feedback();
-                    setActiveModule('graphing');
-                  }}
-                  title={t.modules.graphing}
-                  aria-label={t.modules.graphing}
-                  className="h-7 w-7 rounded-full border border-[#0B0E14] dark:border-slate-300 bg-gradient-to-b from-[#252B3A] to-[#171B25] dark:from-[#F8FAFC] dark:to-[#D5DFEE] text-white dark:text-slate-900 flex items-center justify-center hover:brightness-110 active:scale-95 transition-all cursor-pointer shrink-0 shadow-sm"
-                >
-                  <LineChart className="w-3.5 h-3.5" />
-                </button>
+                {!isNormalMode && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        feedback();
+                        setActiveModule('converter');
+                      }}
+                      title={t.modules.converter}
+                      aria-label={t.modules.converter}
+                      className="h-7 w-7 rounded-full border border-[#0B0E14] dark:border-slate-300 bg-gradient-to-b from-[#252B3A] to-[#171B25] dark:from-[#F8FAFC] dark:to-[#D5DFEE] text-white dark:text-slate-900 flex items-center justify-center hover:brightness-110 active:scale-95 transition-all cursor-pointer shrink-0 shadow-sm"
+                    >
+                      <ArrowLeftRight className="w-3.5 h-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        feedback();
+                        setActiveModule('graphing');
+                      }}
+                      title={t.modules.graphing}
+                      aria-label={t.modules.graphing}
+                      className="h-7 w-7 rounded-full border border-[#0B0E14] dark:border-slate-300 bg-gradient-to-b from-[#252B3A] to-[#171B25] dark:from-[#F8FAFC] dark:to-[#D5DFEE] text-white dark:text-slate-900 flex items-center justify-center hover:brightness-110 active:scale-95 transition-all cursor-pointer shrink-0 shadow-sm"
+                    >
+                      <LineChart className="w-3.5 h-3.5" />
+                    </button>
+                  </>
+                )}
                 <button
                   type="button"
                   onClick={() => {
@@ -1561,14 +1670,40 @@ export default function App() {
                 </button>
               </div>
 
-              <button
-                type="button"
-                {...instantTapProps(cycleAngleMode)}
-                title="Cycle DEG / RAD / GRAD"
-                className="h-7 px-2.5 rounded-full bg-gradient-to-b from-[#252B3A] to-[#171B25] dark:from-white dark:to-[#DCE4F0] text-white dark:text-slate-950 border border-[#0B0E14] dark:border-slate-200 font-mono text-[11px] font-bold hover:brightness-110 active:scale-95 transition-transform duration-75 cursor-pointer shrink-0 shadow-sm"
+              <div
+                role="tablist"
+                aria-label={t.settings.calculatorMode}
+                className="flex items-center p-0.5 rounded-full bg-slate-200/90 dark:bg-[#161B26] border border-slate-300 dark:border-slate-700/80 shrink-0 shadow-sm"
               >
-                {settings.angleMode}
-              </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={!isNormalMode}
+                  {...instantTapProps(() => switchCalculatorMode('scientific'))}
+                  title={t.settings.scientificMode}
+                  className={`h-6 px-2.5 rounded-full text-[10.5px] font-bold tracking-tight transition-colors cursor-pointer whitespace-nowrap ${
+                    !isNormalMode
+                      ? 'bg-[#6D5DF6] text-white shadow-xs'
+                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                  }`}
+                >
+                  {t.settings.scientificShort}
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={isNormalMode}
+                  {...instantTapProps(() => switchCalculatorMode('standard'))}
+                  title={t.settings.normalMode}
+                  className={`h-6 px-2.5 rounded-full text-[10.5px] font-bold tracking-tight transition-colors cursor-pointer whitespace-nowrap ${
+                    isNormalMode
+                      ? 'bg-[#6D5DF6] text-white shadow-xs'
+                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                  }`}
+                >
+                  {t.settings.normalShort}
+                </button>
+              </div>
             </div>
 
             {/* STO / RCL Variable Picker Bar */}
@@ -1646,6 +1781,8 @@ export default function App() {
                   onNavigateModule={handleNavigateModule}
                   onCycleAngle={cycleAngleMode}
                   onFactorInteger={handleFactorInteger}
+                  onToggleSign={handleToggleSign}
+                  hasMemory={Math.abs(memoryValue) > 1e-12}
                 />
               ) : (
                 <SecondPageKeypad
@@ -1681,21 +1818,36 @@ export default function App() {
                 <div className="flex items-center gap-1 p-0.5 rounded-lg bg-slate-100 dark:bg-[#0D0F13] border border-slate-200 dark:border-slate-800">
                   <button
                     type="button"
-                    onClick={() => setKeypadPage(1)}
+                    onClick={() => switchCalculatorMode('standard')}
                     className={`px-2.5 py-1 rounded-md text-[11px] font-semibold cursor-pointer ${
-                      keypadPage === 1 ? 'bg-indigo-600 text-white' : 'text-slate-500'
+                      isNormalMode ? 'bg-indigo-600 text-white' : 'text-slate-500'
                     }`}
                   >
-                    1st Page
+                    {t.settings.normalShort}
                   </button>
                   <button
                     type="button"
-                    onClick={() => setKeypadPage(2)}
+                    onClick={() => {
+                      switchCalculatorMode('scientific');
+                      setKeypadPage(1);
+                    }}
                     className={`px-2.5 py-1 rounded-md text-[11px] font-semibold cursor-pointer ${
-                      keypadPage === 2 ? 'bg-cyan-600 text-white' : 'text-slate-500'
+                      !isNormalMode && keypadPage === 1 ? 'bg-indigo-600 text-white' : 'text-slate-500'
                     }`}
                   >
-                    2nd Page (CAS)
+                    {t.settings.scientificShort}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      switchCalculatorMode('scientific');
+                      setKeypadPage(2);
+                    }}
+                    className={`px-2.5 py-1 rounded-md text-[11px] font-semibold cursor-pointer ${
+                      !isNormalMode && keypadPage === 2 ? 'bg-cyan-600 text-white' : 'text-slate-500'
+                    }`}
+                  >
+                    CAS
                   </button>
                 </div>
               </div>
@@ -1877,7 +2029,7 @@ export default function App() {
               </button>
               <button
                 type="button"
-                onClick={() => setActiveModule('scientific')}
+                onClick={() => setActiveModule(preferredCalcMode)}
                 className="h-8 px-2.5 rounded-lg bg-slate-100 dark:bg-[#1E222C] hover:bg-indigo-600 hover:text-white text-xs font-semibold flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 transition-colors"
               >
                 <ArrowLeft className="w-3.5 h-3.5" />
@@ -1987,7 +2139,7 @@ export default function App() {
                   setJustEvaluated(false);
                   applyExpressionEdit(val, val.length);
                   setSubmittedResult(null);
-                  setActiveModule('scientific');
+                  setActiveModule(preferredCalcMode);
                 }}
               />
             )}
@@ -2000,7 +2152,7 @@ export default function App() {
                 onDeleteCustom={(id) => setCustomConstants((prev) => prev.filter((c) => c.id !== id))}
                 onInsertConstant={(val) => {
                   insertToken(val);
-                  setActiveModule('scientific');
+                  setActiveModule(preferredCalcMode);
                 }}
               />
             )}
@@ -2013,14 +2165,14 @@ export default function App() {
                   setJustEvaluated(false);
                   applyExpressionEdit(expr, expr.length);
                   setSubmittedResult(null);
-                  setActiveModule('scientific');
+                  setActiveModule(preferredCalcMode);
                 }}
                 onUseResult={(result) => {
                   const normalized = result.replace(/,/g, '').replace(/−/g, '-').trim();
                   setJustEvaluated(false);
                   applyExpressionEdit(normalized, normalized.length);
                   setSubmittedResult(null);
-                  setActiveModule('scientific');
+                  setActiveModule(preferredCalcMode);
                 }}
                 onTogglePin={(id) =>
                   setHistory((prev) => prev.map((h) => (h.id === id ? { ...h, pinned: !h.pinned } : h)))

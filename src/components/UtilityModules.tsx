@@ -17,6 +17,7 @@ import {
 import { MATH_CONSTANTS } from '../engine/constantsData';
 import {
   AngleMode,
+  CalculatorMode,
   CalculatorSettings,
   CustomConstant,
   DisplaySkin,
@@ -881,6 +882,31 @@ export const SettingsModule: React.FC<{
       <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#161920] p-4 space-y-4">
         <div className="text-xs font-semibold uppercase tracking-wider text-indigo-500">
           {t.settings.mathBehavior}
+        </div>
+
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <span className="text-sm font-medium">{t.settings.calculatorMode}</span>
+          <div className="flex gap-1 p-1 rounded-lg bg-slate-100 dark:bg-[#0D0F13] border border-slate-200 dark:border-slate-800">
+            {(
+              [
+                ['scientific', t.settings.scientificShort],
+                ['standard', t.settings.normalShort],
+              ] as [CalculatorMode, string][]
+            ).map(([mode, lbl]) => (
+              <button
+                key={mode}
+                type="button"
+                onClick={() => onUpdate({ calculatorMode: mode })}
+                className={`px-3 py-1.5 rounded-md text-xs font-semibold cursor-pointer ${
+                  (settings.calculatorMode ?? 'scientific') === mode
+                    ? 'bg-indigo-600 text-white'
+                    : 'text-slate-500'
+                }`}
+              >
+                {lbl}
+              </button>
+            ))}
+          </div>
         </div>
 
         <div className="flex flex-wrap items-center justify-between gap-3">
