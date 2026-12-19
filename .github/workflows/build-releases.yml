@@ -19,12 +19,14 @@ permissions:
 
 concurrency:
   group: release-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   build-android-apk:
     name: Build Android APK
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -54,7 +56,13 @@ jobs:
             set +o pipefail
             yes | "$SDKMANAGER" --sdk_root="${SDK_DIR}" --licenses >/dev/null 2>&1 || true
             set -o pipefail
-            "$SDKMANAGER" --sdk_root="${SDK_DIR}" --install "platform-tools" "platforms;android-34" "build-tools;34.0.0"
+            MISSING=()
+            [ -d "${SDK_DIR}/platform-tools" ] || MISSING+=("platform-tools")
+            [ -d "${SDK_DIR}/platforms/android-34" ] || MISSING+=("platforms;android-34")
+            [ -d "${SDK_DIR}/build-tools/34.0.0" ] || MISSING+=("build-tools;34.0.0")
+            if [ "${#MISSING[@]}" -gt 0 ]; then
+              "$SDKMANAGER" --sdk_root="${SDK_DIR}" --install "${MISSING[@]}"
+            fi
           fi
           mkdir -p "${SDK_DIR}/platforms" "${SDK_DIR}/build-tools"
           ls -la "${SDK_DIR}/platforms" "${SDK_DIR}/build-tools"
@@ -70,14 +78,31 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          npm install --no-save @capacitor/core@6.2.0 @capacitor/cli@6.2.0 @capacitor/android@6.2.0 @capacitor/haptics@6.0.2 --legacy-peer-deps --no-audit --no-fund
+          # Save to package.json on the ephemeral runner so Capacitor CLI discovers @capacitor/haptics
+          npm install @capacitor/core@6.2.0 @capacitor/cli@6.2.0 @capacitor/android@6.2.0 @capacitor/haptics@6.0.2 --legacy-peer-deps --no-audit --no-fund
           rm -rf android
           npx cap add android
           npx cap sync android
+
           MANIFEST="android/app/src/main/AndroidManifest.xml"
-          if [ -f "$MANIFEST" ] && ! grep -q "android.permission.VIBRATE" "$MANIFEST"; then
-            sed -i 's|<application|<uses-permission android:name="android.permission.VIBRATE" />\n    <application|' "$MANIFEST"
+          if [ -f "$MANIFEST" ]; then
+            python3 - "$MANIFEST" <<'PY'
+          import re, sys
+          path = sys.argv[1]
+          with open(path, 'r', encoding='utf-8') as f:
+              text = f.read()
+          perm = 'android.permission.VIBRATE'
+          if perm not in text:
+              tag = f'    <uses-permission android:name="{perm}" />\n'
+              updated, count = re.subn(r'([ \t]*<application\b)', tag + r'\1', text, count=1)
+              if count == 0:
+                  raise SystemExit('Could not find <application> tag in AndroidManifest.xml')
+              with open(path, 'w', encoding='utf-8') as f:
+                  f.write(updated)
+          print('AndroidManifest.xml verified with VIBRATE permission.')
+          PY
           fi
+
           for pair in "mipmap-mdpi:48" "mipmap-hdpi:72" "mipmap-xhdpi:96" "mipmap-xxhdpi:144" "mipmap-xxxhdpi:192"; do
             dir="${pair%%:*}"
             sz="${pair##*:}"
@@ -97,6 +122,8 @@ jobs:
             fi
           done
           rm -rf android/app/src/main/res/mipmap-anydpi-v26
+
+          echo "sdk.dir=${ANDROID_HOME}" > android/local.properties
           cd android
           chmod +x gradlew
           ./gradlew assembleDebug --no-daemon --stacktrace
@@ -116,8 +143,10 @@ jobs:
   build-windows-exe:
     name: Build Windows EXE
     runs-on: windows-latest
+    permissions:
+      contents: read
     env:
-      CSC_IDENTITY_AUTO_DISCOVERY: false
+      CSC_IDENTITY_AUTO_DISCOVERY: 'false'
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -127,11 +156,41 @@ jobs:
         with:
           node-version: '22'
 
-      - name: Enable Windows Developer Mode for winCodeSign extraction
+      - name: Enable Developer Mode & pre-cache winCodeSign without macOS symlinks
         shell: pwsh
         run: |
-          New-Item -Path "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\AppModelUnlock" -Force | Out-Null
-          New-ItemProperty -Path "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\AppModelUnlock" -Name "AllowDevelopmentWithoutDevLicense" -Value 1 -PropertyType DWORD -Force | Out-Null
+          $ErrorActionPreference = 'Stop'
+          try {
+            New-Item -Path "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\AppModelUnlock" -Force | Out-Null
+            New-ItemProperty -Path "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\AppModelUnlock" -Name "AllowDevelopmentWithoutDevLicense" -Value 1 -PropertyType DWORD -Force | Out-Null
+          } catch {
+            Write-Warning "Could not enable Developer Mode registry key: $_"
+          }
+
+          $cacheRoot = "$env:LOCALAPPDATA\electron-builder\Cache\winCodeSign"
+          $version = "winCodeSign-2.6.0"
+          $targetDir = Join-Path $cacheRoot $version
+          if (-not (Test-Path (Join-Path $targetDir "windows-10\x64\signtool.exe"))) {
+            New-Item -ItemType Directory -Force -Path $targetDir | Out-Null
+            $url = "https://github.com/electron-userland/electron-builder-binaries/releases/download/$version/$version.7z"
+            $archive = Join-Path $env:TEMP "$version.7z"
+            Write-Host "Downloading $url ..."
+            Invoke-WebRequest -Uri $url -OutFile $archive -UseBasicParsing
+            $sevenZip = (Get-Command 7z -ErrorAction SilentlyContinue)?.Source
+            if (-not $sevenZip -and (Test-Path "C:\Program Files\7-Zip\7z.exe")) {
+              $sevenZip = "C:\Program Files\7-Zip\7z.exe"
+            }
+            if ($sevenZip) {
+              & $sevenZip x $archive "-o$targetDir" -xr!darwin -y | Out-Null
+              if ($LASTEXITCODE -gt 1) {
+                throw "7z extraction failed with exit code $LASTEXITCODE"
+              }
+            } else {
+              Write-Warning "7z not found; falling back to electron-builder extraction."
+              Remove-Item -Recurse -Force $targetDir
+            }
+            Remove-Item -Force $archive -ErrorAction SilentlyContinue
+          }
 
       - name: Install dependencies & build web bundle
         shell: bash
@@ -163,30 +222,24 @@ jobs:
   publish-release:
     name: Publish GitHub Release (APK + EXE)
     needs: [build-android-apk, build-windows-exe]
+    if: ${{ always() && (needs.build-android-apk.result == 'success' || needs.build-windows-exe.result == 'success') }}
     permissions:
       contents: write
     runs-on: ubuntu-latest
     steps:
       - name: Download Android APK artifact
+        if: needs.build-android-apk.result == 'success'
         uses: actions/download-artifact@v4
         with:
           name: S-Calculator-Android-APK
           path: release-assets
 
       - name: Download Windows EXE artifacts
+        if: needs.build-windows-exe.result == 'success'
         uses: actions/download-artifact@v4
         with:
           name: S-Calculator-Windows-EXE
           path: release-assets
-
-      - name: Verify downloaded release assets
-        shell: bash
-        run: |
-          set -euo pipefail
-          test -s release-assets/S-Calculator-android.apk
-          test -s release-assets/S-Calculator-Setup-win-x64.exe
-          test -s release-assets/S-Calculator-Portable-win-x64.exe
-          ls -lh release-assets
 
       - name: Determine release tag
         id: meta
@@ -194,6 +247,7 @@ jobs:
         env:
           INPUT_TAG: ${{ inputs.release_tag }}
         run: |
+          set -euo pipefail
           if [ "${GITHUB_REF_TYPE}" = "tag" ]; then
             TAG="${GITHUB_REF_NAME}"
           elif [ -n "${INPUT_TAG}" ]; then
@@ -201,26 +255,81 @@ jobs:
           else
             TAG="v1.0.0"
           fi
-          TAG="$(echo "${TAG}" | tr -d '[:space:]')"
+          TAG="$(printf '%s' "${TAG}" | tr -d '[:space:]')"
+          if [ -z "${TAG}" ]; then
+            TAG="v1.0.0"
+          fi
           echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "Using release tag: ${TAG}"
 
       - name: Create or update GitHub Release
-        uses: softprops/action-gh-release@v2
-        with:
-          token: ${{ secrets.GITHUB_TOKEN }}
-          tag_name: ${{ steps.meta.outputs.tag }}
-          target_commitish: ${{ github.sha }}
-          name: S-Calculator ${{ steps.meta.outputs.tag }}
-          body: |
-            ## S-Calculator ${{ steps.meta.outputs.tag }}
-            - **Android APK**: `S-Calculator-android.apk`
-            - **Windows Installer**: `S-Calculator-Setup-win-x64.exe`
-            - **Windows Portable**: `S-Calculator-Portable-win-x64.exe`
-          make_latest: 'true'
-          overwrite_files: true
-          generate_release_notes: true
-          fail_on_unmatched_files: true
-          files: |
-            release-assets/S-Calculator-android.apk
-            release-assets/S-Calculator-Setup-win-x64.exe
-            release-assets/S-Calculator-Portable-win-x64.exe
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ steps.meta.outputs.tag }}
+          ANDROID_RESULT: ${{ needs.build-android-apk.result }}
+          WINDOWS_RESULT: ${{ needs.build-windows-exe.result }}
+        run: |
+          set -euo pipefail
+
+          mapfile -t ASSETS < <(find release-assets -type f | sort)
+          if [ "${#ASSETS[@]}" -eq 0 ]; then
+            echo "::error::No release asset files were found to upload."
+            exit 1
+          fi
+          ls -lh "${ASSETS[@]}"
+
+          {
+            echo "## S-Calculator ${TAG}"
+            echo ""
+            for f in "${ASSETS[@]}"; do
+              base="$(basename "$f")"
+              case "$base" in
+                *.apk) echo "- **Android APK**: \`${base}\`" ;;
+                *Setup*.exe) echo "- **Windows Installer**: \`${base}\`" ;;
+                *Portable*.exe) echo "- **Windows Portable**: \`${base}\`" ;;
+                *) echo "- \`${base}\`" ;;
+              esac
+            done
+            if [ "${ANDROID_RESULT}" != "success" ]; then
+              echo ""
+              echo "> Note: Android APK build status was \`${ANDROID_RESULT}\` in this run."
+              echo "::warning::Android APK build did not succeed (${ANDROID_RESULT}); publishing available assets." >&2
+            fi
+            if [ "${WINDOWS_RESULT}" != "success" ]; then
+              echo ""
+              echo "> Note: Windows EXE build status was \`${WINDOWS_RESULT}\` in this run."
+              echo "::warning::Windows EXE build did not succeed (${WINDOWS_RESULT}); publishing available assets." >&2
+            fi
+          } > release-notes.md
+
+          if gh release view "${TAG}" >/dev/null 2>&1; then
+            echo "Release ${TAG} already exists; uploading/overwriting assets..."
+            gh release upload "${TAG}" "${ASSETS[@]}" --clobber
+            gh release edit "${TAG}" \
+              --title "S-Calculator ${TAG}" \
+              --notes-file release-notes.md \
+              --latest
+          else
+            CREATE_ARGS=(
+              "${TAG}"
+              "${ASSETS[@]}"
+              --title "S-Calculator ${TAG}"
+              --notes-file release-notes.md
+              --latest
+            )
+            if [ "${GITHUB_REF_TYPE}" != "tag" ]; then
+              TAG_EXISTS=$(gh api "repos/${GH_REPO}/git/ref/tags/${TAG}" --jq '.ref' 2>/dev/null || true)
+              if [ -z "${TAG_EXISTS}" ]; then
+                CREATE_ARGS+=(--target "${GITHUB_SHA}")
+              fi
+            fi
+            echo "Creating release ${TAG}..."
+            if ! gh release create "${CREATE_ARGS[@]}"; then
+              echo "::error::Failed to create GitHub Release. Ensure Repository Settings -> Actions -> General -> Workflow permissions is set to 'Read and write permissions'."
+              exit 1
+            fi
+          fi
+
+          gh release view "${TAG}" --json tagName,url,assets
